@@ -1,0 +1,31 @@
+[Unit]
+Description=ZTL (Zero Time Link) Service
+After=network.target
+
+[Service]
+Type=simple
+Restart=always
+RestartSec=1
+StartLimitInterval=0
+User=ztl
+Group=ztl
+UMask=027
+Environment=RUST_LOG=info
+
+WorkingDirectory=/var/lib/ztl
+ExecStart=/usr/local/bin/ztl
+
+# Security
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/ztl
+NoNewPrivileges=true
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+ProtectKernelModules=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+
+[Install]
+WantedBy=multi-user.target 

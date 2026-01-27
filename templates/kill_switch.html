@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Emergency Kill Switch - ZTL</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #fff;
+        }
+        
+        .container {
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            padding: 40px;
+            box-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.37);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            max-width: 500px;
+            width: 90%;
+            text-align: center;
+        }
+        
+        .warning-icon {
+            font-size: 80px;
+            margin-bottom: 20px;
+            animation: pulse 2s infinite;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.1); opacity: 0.8; }
+        }
+        
+        h1 {
+            font-size: 28px;
+            margin-bottom: 15px;
+            color: #ff4757;
+        }
+        
+        .description {
+            font-size: 16px;
+            line-height: 1.6;
+            margin-bottom: 30px;
+            color: rgba(255, 255, 255, 0.8);
+        }
+        
+        .warning-box {
+            background: rgba(255, 71, 87, 0.1);
+            border: 2px solid #ff4757;
+            border-radius: 10px;
+            padding: 20px;
+            margin-bottom: 30px;
+        }
+        
+        .warning-box h3 {
+            color: #ff4757;
+            margin-bottom: 10px;
+            font-size: 18px;
+        }
+        
+        .warning-box ul {
+            text-align: left;
+            list-style-position: inside;
+            color: rgba(255, 255, 255, 0.9);
+        }
+        
+        .warning-box li {
+            margin: 8px 0;
+        }
+        
+        .kill-button {
+            background: linear-gradient(135deg, #ff4757 0%, #c23616 100%);
+            color: white;
+            border: none;
+            padding: 18px 50px;
+            font-size: 18px;
+            font-weight: bold;
+            border-radius: 50px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 15px rgba(255, 71, 87, 0.4);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        
+        .kill-button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(255, 71, 87, 0.6);
+        }
+        
+        .kill-button:active {
+            transform: translateY(0);
+        }
+        
+        .back-link {
+            display: inline-block;
+            margin-top: 20px;
+            color: rgba(255, 255, 255, 0.6);
+            text-decoration: none;
+            transition: color 0.3s ease;
+        }
+        
+        .back-link:hover {
+            color: rgba(255, 255, 255, 1);
+        }
+        
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 1000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.8);
+            animation: fadeIn 0.3s;
+        }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+        
+        .modal-content {
+            background: linear-gradient(135deg, #2d3436 0%, #1e272e 100%);
+            margin: 10% auto;
+            padding: 30px;
+            border: 2px solid #ff4757;
+            border-radius: 15px;
+            width: 90%;
+            max-width: 450px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+            animation: slideDown 0.3s;
+        }
+        
+        @keyframes slideDown {
+            from { transform: translateY(-50px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+        
+        .modal h2 {
+            color: #ff4757;
+            margin-bottom: 20px;
+            font-size: 24px;
+        }
+        
+        .modal p {
+            margin-bottom: 25px;
+            line-height: 1.6;
+            color: rgba(255, 255, 255, 0.9);
+        }
+        
+        .modal-buttons {
+            display: flex;
+            gap: 15px;
+            justify-content: center;
+        }
+        
+        .modal-button {
+            padding: 12px 30px;
+            border: none;
+            border-radius: 25px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .confirm-button {
+            background: linear-gradient(135deg, #ff4757 0%, #c23616 100%);
+            color: white;
+        }
+        
+        .confirm-button:hover {
+            transform: scale(1.05);
+            box-shadow: 0 4px 15px rgba(255, 71, 87, 0.5);
+        }
+        
+        .cancel-button {
+            background: rgba(255, 255, 255, 0.1);
+            color: white;
+            border: 1px solid rgba(255, 255, 255, 0.3);
+        }
+        
+        .cancel-button:hover {
+            background: rgba(255, 255, 255, 0.2);
+        }
+        
+        .status-message {
+            margin-top: 20px;
+            padding: 15px;
+            border-radius: 10px;
+            display: none;
+        }
+        
+        .status-message.success {
+            background: rgba(46, 213, 115, 0.2);
+            border: 1px solid #2ed573;
+            color: #2ed573;
+        }
+        
+        .status-message.error {
+            background: rgba(255, 71, 87, 0.2);
+            border: 1px solid #ff4757;
+            color: #ff4757;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="warning-icon">🚨</div>
+        <h1>Emergency Kill Switch</h1>
+        
+        <p class="description">
+            This will immediately terminate the ZTL application and clean up all traces.
+        </p>
+        
+        <div class="warning-box">
+            <h3>⚠️ Warning: This action will:</h3>
+            <ul>
+                <li>Stop the web server immediately</li>
+                <li>Remove all persistence mechanisms</li>
+                <li>Clean up temporary files</li>
+                <li>Terminate all background processes</li>
+            </ul>
+        </div>
+        
+        <button class="kill-button" onclick="showConfirmation()">
+            🔴 Activate Kill Switch
+        </button>
+        
+        <div id="statusMessage" class="status-message"></div>
+        
+        <a href="/" class="back-link">← Back to Dashboard</a>
+    </div>
+    
+    <!-- First Confirmation Modal -->
+    <div id="confirmModal1" class="modal">
+        <div class="modal-content">
+            <h2>⚠️ First Confirmation</h2>
+            <p>Are you absolutely sure you want to activate the emergency kill switch?</p>
+            <p style="color: #ff4757; font-weight: bold;">This action cannot be undone!</p>
+            <div class="modal-buttons">
+                <button class="modal-button cancel-button" onclick="closeModal('confirmModal1')">Cancel</button>
+                <button class="modal-button confirm-button" onclick="showSecondConfirmation()">Yes, Continue</button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Second Confirmation Modal -->
+    <div id="confirmModal2" class="modal">
+        <div class="modal-content">
+            <h2>🔴 Final Confirmation</h2>
+            <p>This is your last chance to cancel.</p>
+            <p style="color: #ff4757; font-weight: bold;">
+                The application will be terminated and all persistence will be removed.
+            </p>
+            <p>Do you want to proceed?</p>
+            <div class="modal-buttons">
+                <button class="modal-button cancel-button" onclick="closeAllModals()">No, Cancel</button>
+                <button class="modal-button confirm-button" onclick="executeKillSwitch()">Yes, Kill Application</button>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        function showConfirmation() {
+            document.getElementById('confirmModal1').style.display = 'block';
+        }
+        
+        function showSecondConfirmation() {
+            document.getElementById('confirmModal1').style.display = 'none';
+            document.getElementById('confirmModal2').style.display = 'block';
+        }
+        
+        function closeModal(modalId) {
+            document.getElementById(modalId).style.display = 'none';
+        }
+        
+        function closeAllModals() {
+            document.getElementById('confirmModal1').style.display = 'none';
+            document.getElementById('confirmModal2').style.display = 'none';
+        }
+        
+        async function executeKillSwitch() {
+            closeAllModals();
+            
+            const statusDiv = document.getElementById('statusMessage');
+            statusDiv.textContent = '⏳ Activating kill switch...';
+            statusDiv.className = 'status-message';
+            statusDiv.style.display = 'block';
+            
+            try {
+                const response = await fetch('/api/emergency/kill', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    }
+                });
+                
+                if (response.ok) {
+                    statusDiv.textContent = '✅ Kill switch activated. Application shutting down...';
+                    statusDiv.classList.add('success');
+                    
+                    // Redirect after 3 seconds
+                    setTimeout(() => {
+                        window.location.href = '/';
+                    }, 3000);
+                } else {
+                    const error = await response.text();
+                    statusDiv.textContent = `❌ Failed: ${error}`;
+                    statusDiv.classList.add('error');
+                }
+            } catch (error) {
+                statusDiv.textContent = `❌ Error: ${error.message}`;
+                statusDiv.classList.add('error');
+            }
+        }
+        
+        // Close modal when clicking outside
+        window.onclick = function(event) {
+            if (event.target.classList.contains('modal')) {
+                closeAllModals();
+            }
+        }
+    </script>
+</body>
+</html>

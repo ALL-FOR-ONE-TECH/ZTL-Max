@@ -1,0 +1,61 @@
+name: Trigger Public Repo Build
+
+on:
+  repository_dispatch:
+    types: [user-build-request]
+  workflow_dispatch:
+    inputs:
+      branch_name:
+        description: "User branch to build"
+        required: true
+        type: string
+      ztl_unique_id:
+        description: "ZTL Unique ID for S3 path"
+        required: true
+        type: string
+
+jobs:
+  dispatch-to-public:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Parse inputs
+        id: inputs
+        run: |
+          # Handle repository_dispatch vs workflow_dispatch inputs
+          if [ "${{ github.event_name }}" = "repository_dispatch" ]; then
+            BRANCH_NAME="${{ github.event.client_payload.branch_name }}"
+            ZTL_UNIQUE_ID="${{ github.event.client_payload.ztl_unique_id }}"
+          else
+            BRANCH_NAME="${{ github.event.inputs.branch_name }}"
+            ZTL_UNIQUE_ID="${{ github.event.inputs.ztl_unique_id }}"
+          fi
+          
+          echo "branch_name=$BRANCH_NAME" >> $GITHUB_OUTPUT
+          echo "ztl_unique_id=$ZTL_UNIQUE_ID" >> $GITHUB_OUTPUT
+          
+          echo "📦 Build Request:"
+          echo "  Branch: $BRANCH_NAME"
+          echo "  ZTL ID: $ZTL_UNIQUE_ID"
+
+      - name: Trigger public-ztl-cicd workflow
+        run: |
+          echo "🚀 Dispatching build to public-ztl-cicd..."
+          
+          curl -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${{ secrets.PUBLIC_REPO_DISPATCH_TOKEN }}" \
+            https://api.github.com/repos/${{ secrets.PUBLIC_REPO_NAME }}/dispatches \
+            -d '{
+              "event_type": "build-request",
+              "client_payload": {
+                "private_repo_ref": "${{ steps.inputs.outputs.branch_name }}",
+                "build_platforms": "linux,windows,macos",
+                "customer_name": "${{ steps.inputs.outputs.ztl_unique_id }}",
+                "upload_to_s3": true
+              }
+            }'
+          
+          echo "✅ Build dispatched successfully"
+          echo ""
+          echo "Build will be available at:"
+          echo "  s3://ztl-exe/customers/${{ steps.inputs.outputs.ztl_unique_id }}/"
