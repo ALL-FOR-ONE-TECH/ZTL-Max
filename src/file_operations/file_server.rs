@@ -853,31 +853,75 @@ fn render_drive_browser(drives: &[DriveInfo]) -> String {
     let mut drives_html = String::new();
     
     for drive in drives {
-        let drive_icon = match drive.drive_type {
-            DriveType::Fixed => "💾",
-            DriveType::Removable => "💿",
-            DriveType::Network => "🌐",
-            DriveType::CDRom => "📀",
-            DriveType::Unknown => "💽",
+        // SVG icons for each drive type
+        let drive_icon_svg = match drive.drive_type {
+            DriveType::Fixed => r#"<svg viewBox="0 0 24 24" fill="currentColor" class="drive-icon-svg"><path d="M6 2h12a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm0 2v16h12V4H6zm2 2h8v2H8V6zm0 4h8v2H8v-2zm0 4h5v2H8v-2z"/></svg>"#,
+            DriveType::Removable => r#"<svg viewBox="0 0 24 24" fill="currentColor" class="drive-icon-svg"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm0-12.5c-2.49 0-4.5 2.01-4.5 4.5s2.01 4.5 4.5 4.5 4.5-2.01 4.5-4.5-2.01-4.5-4.5-4.5z"/></svg>"#,
+            DriveType::Network => r#"<svg viewBox="0 0 24 24" fill="currentColor" class="drive-icon-svg"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"/></svg>"#,
+            DriveType::CDRom => r#"<svg viewBox="0 0 24 24" fill="currentColor" class="drive-icon-svg"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm0-6c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2z"/></svg>"#,
+            DriveType::Unknown => r#"<svg viewBox="0 0 24 24" fill="currentColor" class="drive-icon-svg"><path d="M20 6h-8l-2-2H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm0 12H4V8h16v10z"/></svg>"#,
+        };
+        
+        let drive_type_label = match drive.drive_type {
+            DriveType::Fixed => "Local Disk",
+            DriveType::Removable => "Removable",
+            DriveType::Network => "Network",
+            DriveType::CDRom => "CD/DVD",
+            DriveType::Unknown => "Storage",
         };
         
         let total_gb = drive.total_space as f64 / 1_073_741_824.0;
         let free_gb = drive.free_space as f64 / 1_073_741_824.0;
-        let used_gb = drive.used_space as f64 / 1_073_741_824.0;
+        
+        // Determine bar color based on usage
+        let bar_class = if drive.usage_percent > 90.0 {
+            "bar-critical"
+        } else if drive.usage_percent > 75.0 {
+            "bar-warning"
+        } else {
+            "bar-normal"
+        };
         
         drives_html.push_str(&format!(r#"
             <div class="drive-card">
-                <div class="drive-icon">{}</div>
-                <div class="drive-info">
-                    <div class="drive-name">{} ({}:)</div>
-                    <div class="drive-space">{:.1} GB free of {:.1} GB</div>
-                    <div class="drive-bar">
-                        <div class="drive-bar-fill" style="width: {:.1}%"></div>
+                <div class="drive-badge">{}</div>
+                <div class="drive-header">
+                    <div class="drive-icon-container">
+                        {}
+                    </div>
+                    <div class="drive-details">
+                        <h3 class="drive-name">{} ({}:)</h3>
+                        <p class="drive-type">{}</p>
                     </div>
                 </div>
-                <a href="/?p={}:/" class="drive-button">Open</a>
+                <div class="drive-storage">
+                    <div class="storage-bar">
+                        <div class="storage-bar-fill {}" style="width: {:.1}%"></div>
+                    </div>
+                    <div class="storage-info">
+                        <span class="storage-free">{:.1} GB free</span>
+                        <span class="storage-total">{:.1} GB total</span>
+                    </div>
+                </div>
+                <a href="/?p={}:/" class="drive-open-btn">
+                    <span>Open</span>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="btn-arrow">
+                        <path d="M5 12h14M12 5l7 7-7 7"/>
+                    </svg>
+                </a>
             </div>
-        "#, drive_icon, drive.label, drive.letter, free_gb, total_gb, drive.usage_percent, drive.letter));
+        "#, 
+        drive.letter,
+        drive_icon_svg, 
+        drive.label, 
+        drive.letter, 
+        drive_type_label,
+        bar_class,
+        drive.usage_percent, 
+        free_gb, 
+        total_gb, 
+        drive.letter
+        ));
     }
     
     format!(r#"
@@ -886,161 +930,426 @@ fn render_drive_browser(drives: &[DriveInfo]) -> String {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>This PC - ZTL File Browser</title>
+    <title>This PC - Z Stealth File Explorer</title>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='%236D28D9' d='M6 2h12a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z'/></svg>">
     <style>
+        :root {{
+            --primary-color: #6D28D9;
+            --primary-dark: #5B21B6;
+            --primary-light: #7C3AED;
+            --secondary-color: #7C3AED;
+            --background-color: #0A0B1A;
+            --card-background: #1A1B2B;
+            --card-background-alt: #14151F;
+            --text-primary: #FFFFFF;
+            --text-secondary: #94A3B8;
+            --border-color: #2D2E3D;
+            --border-color-light: #3A3B4F;
+            --success-color: #22c55e;
+            --warning-color: #f59e0b;
+            --error-color: #EF4444;
+            --gradient-start: #6D28D9;
+            --gradient-end: #7C3AED;
+            --glass-bg: rgba(26, 27, 43, 0.7);
+            --glass-border: rgba(255, 255, 255, 0.08);
+            --shadow-md: 0 6px 12px -2px rgba(0, 0, 0, 0.45);
+            --shadow-lg: 0 22px 35px -8px rgba(0, 0, 0, 0.55);
+            --shadow-xl: 0 30px 50px -12px rgba(0, 0, 0, 0.65);
+        }}
+
         * {{
             margin: 0;
             padding: 0;
             box-sizing: border-box;
         }}
-        
+
         body {{
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-            background: #0f172a;
-            color: #f8fafc;
+            font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif;
+            background: var(--background-color);
+            color: var(--text-primary);
+            line-height: 1.6;
             min-height: 100vh;
-            padding: 20px;
+            position: relative;
+            overflow-x: hidden;
         }}
-        
+
+        /* Starfield background */
+        @keyframes twinkle {{
+            0%, 100% {{ opacity: 0.2; transform: scale(0.8); }}
+            50% {{ opacity: 1; transform: scale(1.1); }}
+        }}
+
+        body::before {{
+            content: '';
+            position: fixed;
+            inset: 0;
+            background-image:
+                radial-gradient(1px 1px at 10% 20%, rgba(255,255,255,0.8) 50%, transparent 50%),
+                radial-gradient(2px 2px at 30% 80%, rgba(255,255,255,0.6) 50%, transparent 50%),
+                radial-gradient(1.5px 1.5px at 80% 30%, rgba(255,255,255,0.7) 50%, transparent 50%),
+                radial-gradient(2px 2px at 60% 60%, rgba(124, 58, 237, 0.6) 50%, transparent 50%),
+                radial-gradient(1px 1px at 25% 50%, rgba(255,255,255,0.6) 50%, transparent 50%);
+            background-repeat: repeat;
+            animation: twinkle 4s infinite;
+            opacity: 0.25;
+            z-index: 0;
+            pointer-events: none;
+        }}
+
+        body::after {{
+            content: '';
+            position: fixed;
+            inset: 0;
+            background: radial-gradient(circle at 50% 30%, rgba(124,58,237,0.12), transparent 55%),
+                        radial-gradient(circle at 10% 80%, rgba(109,40,217,0.08), transparent 40%);
+            z-index: 0;
+            pointer-events: none;
+        }}
+
         .container {{
-            max-width: 1200px;
+            max-width: 1280px;
             margin: 0 auto;
+            padding: 2rem;
+            position: relative;
+            z-index: 2;
+            animation: fadeIn 0.5s ease-out;
         }}
-        
+
+        @keyframes fadeIn {{
+            from {{ opacity: 0; transform: translateY(10px); }}
+            to {{ opacity: 1; transform: translateY(0); }}
+        }}
+
+        /* Header */
         .header {{
-            margin-bottom: 30px;
-            padding-bottom: 20px;
-            border-bottom: 2px solid #1e293b;
-        }}
-        
-        .header h1 {{
-            font-size: 32px;
-            color: #3b82f6;
-            margin-bottom: 10px;
-        }}
-        
-        .header p {{
-            color: #94a3b8;
-            font-size: 14px;
-        }}
-        
-        .drives-grid {{
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
-            gap: 20px;
-            margin-top: 30px;
-        }}
-        
-        .drive-card {{
-            background: #1e293b;
-            border: 1px solid #334155;
-            border-radius: 12px;
-            padding: 20px;
+            background: linear-gradient(135deg, var(--gradient-start), var(--gradient-end));
+            padding: 2.5rem;
+            border-radius: 1.5rem;
+            margin-bottom: 2rem;
+            box-shadow: var(--shadow-xl);
             display: flex;
             align-items: center;
-            gap: 15px;
-            transition: all 0.3s ease;
-        }}
-        
-        .drive-card:hover {{
-            background: #334155;
-            border-color: #3b82f6;
-            transform: translateY(-2px);
-            box-shadow: 0 4px 12px rgba(59, 130, 246, 0.2);
-        }}
-        
-        .drive-icon {{
-            font-size: 48px;
-            flex-shrink: 0;
-        }}
-        
-        .drive-info {{
-            flex: 1;
-        }}
-        
-        .drive-name {{
-            font-size: 18px;
-            font-weight: 600;
-            color: #f8fafc;
-            margin-bottom: 5px;
-        }}
-        
-        .drive-space {{
-            font-size: 13px;
-            color: #94a3b8;
-            margin-bottom: 8px;
-        }}
-        
-        .drive-bar {{
-            width: 100%;
-            height: 6px;
-            background: #0f172a;
-            border-radius: 3px;
+            gap: 1.5rem;
+            position: relative;
             overflow: hidden;
         }}
-        
-        .drive-bar-fill {{
-            height: 100%;
-            background: linear-gradient(90deg, #3b82f6, #2563eb);
-            transition: width 0.3s ease;
+
+        .header::before {{
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23ffffff15' d='M6 2h12a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z'/%3E%3C/svg%3E") repeat;
+            opacity: 0.1;
         }}
-        
-        .drive-button {{
-            padding: 10px 20px;
-            background: #3b82f6;
+
+        .header-icon {{
+            width: 64px;
+            height: 64px;
+            background: white;
+            padding: 1rem;
+            border-radius: 1.25rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 8px 16px -4px rgba(0, 0, 0, 0.2);
+            flex-shrink: 0;
+        }}
+
+        .header-icon svg {{
+            width: 36px;
+            height: 36px;
+            color: var(--primary-color);
+        }}
+
+        .header-content {{
+            z-index: 1;
+        }}
+
+        .header-title {{
+            font-size: 2rem;
+            font-weight: 700;
+            color: white;
+            margin-bottom: 0.25rem;
+            letter-spacing: -0.02em;
+        }}
+
+        .header-subtitle {{
+            color: rgba(255, 255, 255, 0.85);
+            font-size: 1rem;
+        }}
+
+        /* Stats */
+        .stats-bar {{
+            display: flex;
+            gap: 1.5rem;
+            margin-bottom: 2rem;
+        }}
+
+        .stat-card {{
+            flex: 1;
+            background: var(--card-background);
+            border: 1px solid var(--border-color);
+            border-radius: 1rem;
+            padding: 1.5rem;
+            text-align: center;
+            transition: all 0.3s ease;
+        }}
+
+        .stat-card:hover {{
+            border-color: var(--primary-color);
+            transform: translateY(-2px);
+            box-shadow: var(--shadow-md);
+        }}
+
+        .stat-value {{
+            font-size: 2.5rem;
+            font-weight: 700;
+            background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            margin-bottom: 0.25rem;
+        }}
+
+        .stat-label {{
+            font-size: 0.9rem;
+            color: var(--text-secondary);
+        }}
+
+        /* Drives Grid */
+        .drives-grid {{
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+            gap: 1.5rem;
+        }}
+
+        .drive-card {{
+            background: var(--card-background);
+            border: 1px solid var(--border-color);
+            border-radius: 1.25rem;
+            padding: 1.5rem;
+            transition: all 0.4s cubic-bezier(0.19, 1, 0.22, 1);
+            position: relative;
+            overflow: hidden;
+        }}
+
+        .drive-card::before {{
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(135deg, var(--gradient-start), var(--gradient-end));
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }}
+
+        .drive-card:hover {{
+            transform: translateY(-6px);
+            border-color: var(--primary-color);
+            box-shadow: var(--shadow-xl);
+        }}
+
+        .drive-card:hover::before {{
+            opacity: 0.05;
+        }}
+
+        .drive-badge {{
+            position: absolute;
+            top: 1rem;
+            right: 1rem;
+            background: linear-gradient(135deg, var(--gradient-start), var(--gradient-end));
+            color: white;
+            font-size: 0.75rem;
+            font-weight: 700;
+            padding: 0.375rem 0.75rem;
+            border-radius: 0.5rem;
+            letter-spacing: 0.5px;
+            z-index: 1;
+        }}
+
+        .drive-header {{
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            margin-bottom: 1.25rem;
+            position: relative;
+            z-index: 1;
+        }}
+
+        .drive-icon-container {{
+            width: 56px;
+            height: 56px;
+            background: var(--background-color);
+            border-radius: 1rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15);
+        }}
+
+        .drive-card:hover .drive-icon-container {{
+            transform: scale(1.08) rotate(4deg);
+            box-shadow: 0 10px 18px rgba(124, 58, 237, 0.35);
+        }}
+
+        .drive-icon-svg {{
+            width: 28px;
+            height: 28px;
+            color: var(--primary-color);
+        }}
+
+        .drive-details {{
+            flex: 1;
+        }}
+
+        .drive-name {{
+            font-size: 1.125rem;
+            font-weight: 600;
+            color: var(--text-primary);
+            margin-bottom: 0.125rem;
+        }}
+
+        .drive-type {{
+            font-size: 0.8125rem;
+            color: var(--text-secondary);
+        }}
+
+        .drive-storage {{
+            margin-bottom: 1.25rem;
+            position: relative;
+            z-index: 1;
+        }}
+
+        .storage-bar {{
+            width: 100%;
+            height: 8px;
+            background: var(--background-color);
+            border-radius: 4px;
+            overflow: hidden;
+            margin-bottom: 0.75rem;
+        }}
+
+        .storage-bar-fill {{
+            height: 100%;
+            border-radius: 4px;
+            transition: width 0.5s ease;
+        }}
+
+        .storage-bar-fill.bar-normal {{
+            background: linear-gradient(90deg, var(--primary-color), var(--secondary-color));
+        }}
+
+        .storage-bar-fill.bar-warning {{
+            background: linear-gradient(90deg, var(--warning-color), #fbbf24);
+        }}
+
+        .storage-bar-fill.bar-critical {{
+            background: linear-gradient(90deg, var(--error-color), #f87171);
+        }}
+
+        .storage-info {{
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.8125rem;
+        }}
+
+        .storage-free {{
+            color: var(--primary-light);
+            font-weight: 500;
+        }}
+
+        .storage-total {{
+            color: var(--text-secondary);
+        }}
+
+        .drive-open-btn {{
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+            width: 100%;
+            padding: 0.875rem;
+            background: linear-gradient(135deg, var(--gradient-start), var(--gradient-end));
             color: white;
             text-decoration: none;
-            border-radius: 6px;
-            font-weight: 500;
-            transition: background 0.2s;
+            border-radius: 0.75rem;
+            font-weight: 600;
+            font-size: 0.9375rem;
+            transition: all 0.3s ease;
+            position: relative;
+            z-index: 1;
         }}
-        
-        .drive-button:hover {{
-            background: #2563eb;
+
+        .drive-open-btn:hover {{
+            transform: translateY(-2px);
+            box-shadow: 0 8px 16px rgba(109, 40, 217, 0.4);
         }}
-        
-        .stats {{
-            display: flex;
-            gap: 30px;
-            margin-top: 30px;
-            padding: 20px;
-            background: #1e293b;
-            border-radius: 12px;
-            border: 1px solid #334155;
+
+        .btn-arrow {{
+            width: 18px;
+            height: 18px;
+            transition: transform 0.3s ease;
         }}
-        
-        .stat {{
-            flex: 1;
-            text-align: center;
+
+        .drive-open-btn:hover .btn-arrow {{
+            transform: translateX(4px);
         }}
-        
-        .stat-value {{
-            font-size: 24px;
-            font-weight: 700;
-            color: #3b82f6;
-            margin-bottom: 5px;
-        }}
-        
-        .stat-label {{
-            font-size: 13px;
-            color: #94a3b8;
+
+        /* Responsive */
+        @media (max-width: 768px) {{
+            .container {{
+                padding: 1rem;
+            }}
+
+            .header {{
+                padding: 1.5rem;
+                flex-direction: column;
+                text-align: center;
+            }}
+
+            .header-icon {{
+                width: 56px;
+                height: 56px;
+            }}
+
+            .header-title {{
+                font-size: 1.5rem;
+            }}
+
+            .stats-bar {{
+                flex-direction: column;
+                gap: 1rem;
+            }}
+
+            .drives-grid {{
+                grid-template-columns: 1fr;
+            }}
         }}
     </style>
 </head>
 <body>
     <div class="container">
         <div class="header">
-            <h1>🖥️ This PC</h1>
-            <p>Browse all available drives and storage devices</p>
+            <div class="header-icon">
+                <svg viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M4 6h16v2H4zm0 4h16v2H4zm0 4h10v2H4zm12 0h4v2h-4zm-8 4h12v2H8z"/>
+                </svg>
+            </div>
+            <div class="header-content">
+                <h1 class="header-title">This PC</h1>
+                <p class="header-subtitle">Browse all available drives and storage devices</p>
+            </div>
         </div>
-        
-        <div class="stats">
-            <div class="stat">
+
+        <div class="stats-bar">
+            <div class="stat-card">
                 <div class="stat-value">{}</div>
                 <div class="stat-label">Available Drives</div>
             </div>
         </div>
-        
+
         <div class="drives-grid">
             {}
         </div>
@@ -1049,6 +1358,7 @@ fn render_drive_browser(drives: &[DriveInfo]) -> String {
 </html>
     "#, drives.len(), drives_html)
 }
+
 
 // Function to render the directory template (manually since we're using a modified version of Askama)
 

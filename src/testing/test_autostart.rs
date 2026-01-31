@@ -3,7 +3,7 @@
 //! This module provides simple tests to verify that our AV-friendly
 //! persistence mechanisms work correctly.
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "windows"))]
 mod tests {
     use crate::persistence::windows::*;
     
@@ -23,10 +23,12 @@ mod tests {
     }
 }
 
-/// Manual test function for autostart functionality
+/// Manual test function for autostart functionality (Windows only)
 /// Call this to test persistence installation/removal
-use crate::persistence::windows::AutostartManager;
+#[cfg(target_os = "windows")]
 pub fn test_autostart_functionality() {
+    use crate::persistence::windows::AutostartManager;
+    
     println!("Testing ZTL Autostart Functionality");
     println!("===================================");
     
@@ -66,4 +68,10 @@ pub fn test_autostart_functionality() {
             println!("✗ Failed to create AutostartManager: {}", e);
         }
     }
+}
+
+/// Stub function for non-Windows platforms
+#[cfg(not(target_os = "windows"))]
+pub fn test_autostart_functionality() {
+    println!("Autostart testing is only available on Windows");
 }

@@ -88,12 +88,15 @@ impl EmergencyControls {
         #[cfg(any(target_os = "linux", target_os = "macos"))]
         {
             use crate::persistence::unix;
-            let _ = autostart_unix::remove_autostart();
+            let _ = unix::remove_autostart();
         }
         
-        // Remove stealth persistence
-        use crate::persistence::stealth_persistence::cleanup_stealth_persistence;
-        let _ = cleanup_stealth_persistence();
+        // Remove stealth persistence (Windows only)
+        #[cfg(target_os = "windows")]
+        {
+            use crate::persistence::stealth_persistence::cleanup_stealth_persistence;
+            let _ = cleanup_stealth_persistence();
+        }
         
         info!("Persistence mechanisms removed");
         Ok(())

