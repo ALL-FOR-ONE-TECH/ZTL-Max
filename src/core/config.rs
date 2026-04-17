@@ -11,7 +11,7 @@
 //! through the code won't immediately see your Telegram bot tokens or ngrok keys.
 //! 
 //! It's like writing your passwords in a diary using a simple cipher - not NSA-proof,
-//! but it keeps your little brother from reading them! 😉
+//! but it keeps your little brother from reading them! 
 //! 
 //! ## What We Store
 //! 

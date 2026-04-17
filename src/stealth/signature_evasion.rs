@@ -17,7 +17,7 @@ impl StringObfuscator {
     pub fn new() -> Self {
         let key = (SystemTime::now()
             .duration_since(UNIX_EPOCH)
-            .unwrap()
+            .unwrap_or_default()
             .as_secs() % 255) as u8;
         
         Self {
@@ -63,7 +63,7 @@ impl FunctionRandomizer {
         let mut mappings = HashMap::new();
         let timestamp = SystemTime::now()
             .duration_since(UNIX_EPOCH)
-            .unwrap()
+            .unwrap_or_default()
             .as_nanos();
         
         // Generate random function names based on timestamp

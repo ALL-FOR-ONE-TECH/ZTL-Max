@@ -22,6 +22,7 @@
 
 use log::{info, debug, error, warn};
 use std::path::PathBuf;
+use crate::utils::hidden_cmd::hidden_cmd;
 
 #[cfg(target_os = "windows")]
 use std::ffi::CString;
@@ -202,7 +203,7 @@ impl SelfDeletion {
             let _ = std::fs::remove_file(&stream_path);
 
             self.scheduled = true;
-            info!("[SelfDel] ✓ File renamed to stream for deletion");
+            info!("[SelfDel]  File renamed to stream for deletion");
             DeletionResult::Success
         }
     }
@@ -244,7 +245,7 @@ impl SelfDeletion {
             CloseHandle(h_file);
             
             self.scheduled = true;
-            info!("[SelfDel] ✓ File marked for deletion on close");
+            info!("[SelfDel]  File marked for deletion on close");
             DeletionResult::Scheduled
         }
     }
@@ -252,7 +253,7 @@ impl SelfDeletion {
     /// Delayed CMD delete
     #[cfg(target_os = "windows")]
     fn delayed_cmd_delete(&mut self) -> DeletionResult {
-        use std::process::Command;
+
 
         let exe_path = self.exe_path.display().to_string();
         
@@ -263,13 +264,13 @@ impl SelfDeletion {
             exe_path
         );
 
-        match Command::new("cmd")
+        match hidden_cmd("cmd")
             .args(&[&cmd])
             .spawn()
         {
             Ok(_) => {
                 self.scheduled = true;
-                info!("[SelfDel] ✓ Delayed deletion scheduled via CMD");
+                info!("[SelfDel]  Delayed deletion scheduled via CMD");
                 DeletionResult::Scheduled
             }
             Err(e) => {
@@ -291,7 +292,7 @@ impl SelfDeletion {
         // On Unix, simple unlink works
         match std::fs::remove_file(&self.exe_path) {
             Ok(_) => {
-                info!("[SelfDel] ✓ File deleted (Unix)");
+                info!("[SelfDel]  File deleted (Unix)");
                 DeletionResult::Success
             }
             Err(e) => {

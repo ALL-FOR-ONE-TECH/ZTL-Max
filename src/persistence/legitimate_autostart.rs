@@ -40,7 +40,7 @@ pub fn install_legitimate_autostart() -> Result<(), Box<dyn std::error::Error>> 
     // Set the registry value
     run_key.set_value(app_name, &exe_path_str)?;
     
-    info!("✅ Autostart installed successfully");
+    info!(" Autostart installed successfully");
     info!("   Name: {}", app_name);
     info!("   Path: {}", exe_path_str);
     info!("   Location: HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run");
@@ -62,7 +62,7 @@ pub fn remove_legitimate_autostart() -> Result<(), Box<dyn std::error::Error>> {
     
     match run_key.delete_value(app_name) {
         Ok(_) => {
-            info!("✅ Autostart removed successfully");
+            info!(" Autostart removed successfully");
             Ok(())
         },
         Err(e) => {
@@ -88,8 +88,8 @@ pub fn is_autostart_installed() -> bool {
 /// Get the current autostart status as a human-readable string
 pub fn get_autostart_status() -> String {
     if is_autostart_installed() {
-        "✅ Enabled (Registry Run)".to_string()
+        " Enabled (Registry Run)".to_string()
     } else {
-        "❌ Disabled".to_string()
+        " Disabled".to_string()
     }
 }

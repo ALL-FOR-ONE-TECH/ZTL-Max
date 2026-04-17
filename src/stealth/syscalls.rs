@@ -105,7 +105,7 @@ pub fn is_syscalls_available() -> bool {
         use std::ffi::CString;
         
         unsafe {
-            let ntdll = CString::new("ntdll.dll").unwrap();
+            let ntdll = CString::new(obfstr::obfstr!("ntdll.dll").to_string()).unwrap();
             let handle = GetModuleHandleA(ntdll.as_ptr());
             !handle.is_null()
         }
@@ -126,7 +126,7 @@ pub fn get_syscall_number(function_name: &str) -> Option<u16> {
     use std::ffi::CString;
     
     unsafe {
-        let ntdll = CString::new("ntdll.dll").ok()?;
+        let ntdll = CString::new(obfstr::obfstr!("ntdll.dll").to_string()).ok()?;
         let handle = GetModuleHandleA(ntdll.as_ptr());
         if handle.is_null() {
             return None;
@@ -206,10 +206,10 @@ pub fn init() -> bool {
     let hooked_count = hooks.iter().filter(|(_, hooked)| *hooked).count();
     
     if hooked_count > 0 {
-        info!("[Syscalls] ⚠️ {} ntdll functions appear to be hooked", hooked_count);
+        info!("[Syscalls]  {} ntdll functions appear to be hooked", hooked_count);
         info!("[Syscalls] Direct syscalls will bypass these hooks");
     } else {
-        info!("[Syscalls] ✓ No ntdll hooks detected");
+        info!("[Syscalls]  No ntdll hooks detected");
     }
     
     info!("[Syscalls] Direct syscall support ready");

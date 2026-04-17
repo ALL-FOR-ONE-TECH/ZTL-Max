@@ -60,3 +60,18 @@ coverage/
 
 # Agent/AI artifacts (optional - remove if you want to track)
 .gemini/
+
+# Private keys and certificates -- NEVER COMMIT
+*.key
+*.crt
+*.pem
+*.pfx
+*.p12
+
+# Internal development skill docs
+.skill/
+
+# Security audit reports (sensitive)
+SECURITY_AUDIT_REPORT.md
+ADVANCED_RND_RESEARCH.md
+.skill

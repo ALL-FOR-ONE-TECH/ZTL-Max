@@ -42,7 +42,7 @@ pub fn test_autostart_functionality() {
             println!("\nTesting installation...");
             match manager.install_all() {
                 Ok(_) => {
-                    println!("✓ Installation successful");
+                    println!(" Installation successful");
                     
                     // Check status after installation
                     let post_install_status = manager.get_status();
@@ -52,20 +52,20 @@ pub fn test_autostart_functionality() {
                     println!("\nTesting removal...");
                     match manager.remove_all() {
                         Ok(_) => {
-                            println!("✓ Removal successful");
+                            println!(" Removal successful");
                             
                             // Check final status
                             let final_status = manager.get_status();
                             println!("Final status: {}", final_status.to_string());
                         }
-                        Err(e) => println!("✗ Removal failed: {}", e),
+                        Err(e) => println!(" Removal failed: {}", e),
                     }
                 }
-                Err(e) => println!("✗ Installation failed: {}", e),
+                Err(e) => println!(" Installation failed: {}", e),
             }
         }
         Err(e) => {
-            println!("✗ Failed to create AutostartManager: {}", e);
+            println!(" Failed to create AutostartManager: {}", e);
         }
     }
 }

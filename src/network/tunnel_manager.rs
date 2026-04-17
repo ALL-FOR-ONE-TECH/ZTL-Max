@@ -207,18 +207,35 @@ impl TunnelProvider for ServeoProvider {
         info!("Creating serveo SSH tunnel for port {}", local_port);
         
         // Serveo uses SSH tunneling
-        let output = tokio::process::Command::new("ssh")
-            .args(&[
+        // -o StrictHostKeyChecking=no  auto-accept host key (no yes/no prompt)
+        // -o UserKnownHostsFile=/dev/null  don't save host key to disk
+        // -o ServerAliveInterval=60  keepalive every 60s
+        // -N  no remote command (port forwarding only)
+        let mut cmd = tokio::process::Command::new(obfstr::obfstr!("ssh"));
+        cmd.args(&[
+                "-o", "StrictHostKeyChecking=no",
+                "-o", "UserKnownHostsFile=/dev/null",
+                "-o", "ServerAliveInterval=60",
+                "-N",
                 "-R", &format!("80:localhost:{}", local_port),
-                "serveo.net",
+                obfstr::obfstr!("serveo.net"),
             ])
-            .output()
-            .await?;
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped());
         
+        // On Windows: hide the console window completely
+        #[cfg(target_os = "windows")]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
+        }
+        
+        let output = cmd.output().await?;
         let output_str = String::from_utf8_lossy(&output.stdout);
+        let stderr_str = String::from_utf8_lossy(&output.stderr);
         
-        // Extract URL from output
-        for line in output_str.lines() {
+        // Check both stdout and stderr for URL
+        for line in output_str.lines().chain(stderr_str.lines()) {
             if line.contains("https://") {
                 if let Some(url) = extract_url_from_line(line) {
                     return Ok(url);
@@ -282,11 +299,11 @@ impl TunnelManager {
                 Ok(url) => {
                     *self.current_provider_index.write().await = index;
                     *self.current_url.write().await = url.clone();
-                    info!("✓ Tunnel established via {}: {}", provider.get_name(), url);
+                    info!(" Tunnel established via {}: {}", provider.get_name(), url);
                     return Ok(url);
                 }
                 Err(e) => {
-                    warn!("✗ {} failed: {}", provider.get_name(), e);
+                    warn!(" {} failed: {}", provider.get_name(), e);
                     last_error = Some(e);
                     continue;
                 }

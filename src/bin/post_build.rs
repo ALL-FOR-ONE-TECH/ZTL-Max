@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::io;
 
 fn main() -> io::Result<()> {
-    println!("🔨 Creating stealth-named binaries...\n");
+    println!(" Creating stealth-named binaries...\n");
     
     // Find the workspace root
     let manifest_dir = env::var("CARGO_MANIFEST_DIR")
@@ -20,7 +20,7 @@ fn main() -> io::Result<()> {
     let target_dir = workspace_root.join("target").join("release");
     
     if !target_dir.exists() {
-        eprintln!("❌ Error: target/release directory not found");
+        eprintln!(" Error: target/release directory not found");
         eprintln!("   Please run 'cargo build --release' first");
         return Ok(());
     }
@@ -35,14 +35,14 @@ fn main() -> io::Result<()> {
     let source_binary = target_dir.join(binary_name);
     
     if !source_binary.exists() {
-        eprintln!("❌ Error: {} not found in target/release/", binary_name);
+        eprintln!(" Error: {} not found in target/release/", binary_name);
         eprintln!("   Please run 'cargo build --release' first");
         return Ok(());
     }
     
     // Get file size
     let file_size = fs::metadata(&source_binary)?.len();
-    println!("📦 Source binary: {} ({} bytes)\n", binary_name, file_size);
+    println!(" Source binary: {} ({} bytes)\n", binary_name, file_size);
     
     // Create stealth copies
     let stealth_names = get_stealth_names();
@@ -52,18 +52,18 @@ fn main() -> io::Result<()> {
         let dest = target_dir.join(name);
         match fs::copy(&source_binary, &dest) {
             Ok(_) => {
-                println!("  ✓ Created: {}", name);
+                println!("   Created: {}", name);
                 success_count += 1;
             }
             Err(e) => {
-                eprintln!("  ✗ Failed to create {}: {}", name, e);
+                eprintln!("   Failed to create {}: {}", name, e);
             }
         }
     }
     
-    println!("\n✅ Created {} stealth-named binaries", success_count);
-    println!("📁 Location: {}", target_dir.display());
-    println!("\n💡 You can now run any of these:");
+    println!("\n Created {} stealth-named binaries", success_count);
+    println!(" Location: {}", target_dir.display());
+    println!("\n You can now run any of these:");
     for name in &stealth_names {
         println!("   ./{}", name);
     }

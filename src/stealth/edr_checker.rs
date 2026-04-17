@@ -444,27 +444,27 @@ pub fn init() -> ScanResults {
     
     match results.threat_level {
         ThreatLevel::None => {
-            info!("🟢 [EDR] No security products detected - low risk environment");
+            info!(" [EDR] No security products detected - low risk environment");
         }
         ThreatLevel::Low => {
-            info!("🟡 [EDR] Basic AV detected - standard evasion recommended");
+            info!(" [EDR] Basic AV detected - standard evasion recommended");
         }
         ThreatLevel::Medium => {
-            warn!("🟠 [EDR] Multiple AV products detected - enhanced evasion recommended");
+            warn!(" [EDR] Multiple AV products detected - enhanced evasion recommended");
         }
         ThreatLevel::High => {
-            warn!("🔴 [EDR] Enterprise EDR detected - maximum evasion required");
+            warn!(" [EDR] Enterprise EDR detected - maximum evasion required");
         }
         ThreatLevel::Critical => {
-            warn!("⛔ [EDR] CRITICAL: Multiple enterprise EDRs detected - extreme caution required");
+            warn!(" [EDR] CRITICAL: Multiple enterprise EDRs detected - extreme caution required");
         }
     }
 
     if results.has_crowdstrike() {
-        warn!("[EDR] ⚠️ CrowdStrike Falcon detected - using indirect syscalls recommended");
+        warn!("[EDR]  CrowdStrike Falcon detected - using indirect syscalls recommended");
     }
     if results.has_sentinelone() {
-        warn!("[EDR] ⚠️ SentinelOne detected - sleep obfuscation recommended");
+        warn!("[EDR]  SentinelOne detected - sleep obfuscation recommended");
     }
     
     results

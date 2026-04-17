@@ -26,11 +26,11 @@
 //! Getting notified is seamless. When your ZTL server starts up and creates an ngrok
 //! tunnel, you'll get a message like:
 //! 
-//! "🌐 Server Online: https://abc123.ngrok-free.app"
+//! " Server Online: https://abc123.ngrok-free.app"
 //! 
 //! If your connection drops and reconnects, you'll get:
 //! 
-//! "🔄 Connection Restored\n🌐 New URL: https://xyz789.ngrok-free.app"
+//! " Connection Restored\n New URL: https://xyz789.ngrok-free.app"
 //! 
 //! It's like having a reliable friend who always keeps you updated!
 
@@ -83,11 +83,11 @@ impl NotificationSystem for TelegramNotifier {
         let payloads = vec![
             HashMap::from([
                 ("chat_id".to_string(), aa27(config.c1.clone())),
-                ("text".to_string(), format!("🌐 Server Online: {}", public_url)),
+                ("text".to_string(), format!(" Server Online: {}", public_url)),
             ]),
             HashMap::from([
                 ("chat_id".to_string(), aa27(config.c2.clone())),
-                ("text".to_string(), format!("🌐 Server Online: {}", public_url)),
+                ("text".to_string(), format!(" Server Online: {}", public_url)),
             ]),
         ];
         

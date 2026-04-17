@@ -12,35 +12,35 @@
 //! 
 //! ## Our Stealth Arsenal
 //! 
-//! ### 🕵️ Environment Detection
+//! ###  Environment Detection
 //! We're paranoid (in a good way). Before doing anything suspicious, we check:
 //! - Are we running in a VM? (VMs are often sandboxes)
 //! - What kind of hardware are we on? (Virtual hardware has tells)
 //! - Who made this computer? (VMware strings are dead giveaways)
 //! - How many CPU cores do we have? (VMs often get fewer)
 //! 
-//! ### 🧠 Memory Wizardry
+//! ###  Memory Wizardry
 //! Memory forensics is scary, so we fight back:
 //! - Randomize memory patterns to confuse analysis tools
 //! - Clean up after ourselves (no breadcrumbs!)
 //! - Use memory pools to reduce fragmentation fingerprints
 //! - Make our memory usage look like any other app
 //! 
-//! ### 🎭 Process Camouflage
+//! ###  Process Camouflage
 //! We're method actors pretending to be normal software:
 //! - CPU usage that breathes like a real application
 //! - I/O patterns that don't scream "I'M A TOOL!"
 //! - Sleep patterns that mimic user interaction
 //! - Resource usage that blends with the system
 //! 
-//! ### 🌐 Network Ninja Techniques
+//! ###  Network Ninja Techniques
 //! Our network activity looks completely innocent:
 //! - Connect to common ports (80, 443, 22) like normal apps
 //! - Randomize timing to avoid pattern detection
 //! - Use realistic connection patterns
 //! - Generate just enough noise to look normal
 //! 
-//! ### ⚡ Anti-Analysis Techniques
+//! ###  Anti-Analysis Techniques
 //! We make life hard for reverse engineers:
 //! - Timing attack mitigation (constant-time operations)
 //! - Operation masking (hide what we're really doing)
@@ -690,7 +690,7 @@ impl BeaconConfig {
         Self {
             endpoint: "https://httpbin.org/post".to_string(), // Default test endpoint
             interval: 300, // 5 minutes
-            jitter: 60,    // ±1 minute
+            jitter: 60,    // 1 minute
         }
     }
 }
@@ -939,8 +939,8 @@ pub async fn u21() {
     }
 }
 
-/// Memory pattern used for randomization
-static mut MEMORY_PATTERN: Vec<u8> = Vec::new();
+/// Memory pattern used for randomization (thread-safe via Mutex)
+static MEMORY_PATTERN: std::sync::Mutex<Vec<u8>> = std::sync::Mutex::new(Vec::new());
 
 /// Randomizes memory patterns to avoid detection
 /// 
@@ -955,24 +955,24 @@ pub async fn randomize_memory_patterns() {
     // Generate random block size
     let block_size = rng.gen_range(1024..4096);
     
-    unsafe {
+    if let Ok(mut pattern) = MEMORY_PATTERN.lock() {
         // Clear existing pattern
-        MEMORY_PATTERN.clear();
+        pattern.clear();
         
         // Fill with random data
-        MEMORY_PATTERN.reserve(block_size);
+        pattern.reserve(block_size);
         for _ in 0..block_size {
-            MEMORY_PATTERN.push(rng.gen());
+            pattern.push(rng.gen());
         }
         
         // Perform random operations
         for _ in 0..rng.gen_range(100..500) {
-            let idx = rng.gen_range(0..MEMORY_PATTERN.len());
-            MEMORY_PATTERN[idx] = rng.gen();
+            let idx = rng.gen_range(0..pattern.len());
+            pattern[idx] = rng.gen();
         }
         
         // Secure cleanup - overwrite with zeros
-        for byte in MEMORY_PATTERN.iter_mut() {
+        for byte in pattern.iter_mut() {
             *byte = 0;
         }
     }

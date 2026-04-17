@@ -22,7 +22,7 @@
 //! - SHA-256 hashing prevents password recovery even if someone gets the database
 //! - Base64 encoding makes the hashes storage-friendly
 //! - RwLock allows concurrent reads while protecting writes
-//! - Default admin credentials are... well, you should probably change those 😉
+//! - Default admin credentials are... well, you should probably change those 
 
 use askama::Template;
 use serde::{Deserialize, Serialize};

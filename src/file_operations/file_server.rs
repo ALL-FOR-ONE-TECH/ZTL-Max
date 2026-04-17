@@ -147,7 +147,7 @@ impl FileServer {
         </body>
         </html>"#, status, status, message);
         
-        HttpResponse::build(actix_web::http::StatusCode::from_u16(status).unwrap())
+        HttpResponse::build(actix_web::http::StatusCode::from_u16(status).unwrap_or(actix_web::http::StatusCode::INTERNAL_SERVER_ERROR))
             .content_type("text/html; charset=utf-8")
             .body(html)
     }
@@ -1416,7 +1416,7 @@ fn render_directory_template(template: &DirectoryTemplate) -> String {
                     </div>
                     <a href="/?p={}" class="card-title">{}</a>
                 </div>
-                <div class="card-meta">Folder • {}</div>
+                <div class="card-meta">Folder  {}</div>
                 <div class="card-actions">
                     <a href="/download_folder?p={}" class="btn btn-primary download-btn">
                         <svg class="btn-icon" viewBox="0 0 24 24">
@@ -1458,7 +1458,7 @@ fn render_directory_template(template: &DirectoryTemplate) -> String {
                     </div>
                     <span class="card-title">{}</span>
                 </div>
-                <div class="card-meta">{} • {}</div>
+                <div class="card-meta">{}  {}</div>
                 <div class="card-actions">
                     <a href="/download?p={}" class="btn btn-primary download-btn" data-filename="{}" data-size="{}">
                         <svg class="btn-icon" viewBox="0 0 24 24">
@@ -1646,7 +1646,7 @@ fn render_preview_info_page(metadata: &PreviewMetadata, file_path: &str) -> Stri
 </head>
 <body>
     <div class="preview-container">
-        <div class="preview-icon">📄</div>
+        <div class="preview-icon"></div>
         <div class="preview-title">{}</div>
         <div class="preview-info">{} bytes - {}</div>
         <div class="preview-actions">
@@ -2723,14 +2723,14 @@ fn render_office_preview_page(metadata: &PreviewMetadata, file_path: &str) -> St
         </div>
     </div>
     <div class="preview-container">
-        <div class="preview-icon">📄</div>
+        <div class="preview-icon"></div>
         <div class="preview-message">
             This file type requires an external application to view.<br>
             Please choose an option below:
         </div>
         <div class="preview-actions-large">
             <a href="/download?p={4}" class="preview-btn-large" download>
-                <div class="preview-btn-icon">⬇️</div>
+                <div class="preview-btn-icon"></div>
                 <div class="preview-btn-text">Download and open with your default application</div>
             </a>
         </div>

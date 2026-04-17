@@ -146,24 +146,28 @@ impl MasterEvasionController {
     }
 }
 
-/// Global evasion controller instance
-static mut GLOBAL_EVASION_CONTROLLER: Option<MasterEvasionController> = None;
-static INIT_LOCK: std::sync::Once = std::sync::Once::new();
+/// Global evasion controller instance (async-safe via tokio primitives)
+use once_cell::sync::Lazy;
+use tokio::sync::RwLock;
+
+static GLOBAL_EVASION_CONTROLLER: Lazy<RwLock<Option<MasterEvasionController>>> =
+    Lazy::new(|| RwLock::new(None));
 
 /// Initialize global evasion controller
-pub async fn initialize_global_evasion() -> &'static mut MasterEvasionController {
-    unsafe {
-        INIT_LOCK.call_once(|| {
-            // This is safe because we're using Once to ensure single initialization
-        });
-        
-        if GLOBAL_EVASION_CONTROLLER.is_none() {
-            let mut controller = MasterEvasionController::new().await;
-            controller.initialize_stealth_systems().await;
-            GLOBAL_EVASION_CONTROLLER = Some(controller);
+pub async fn initialize_global_evasion() {
+    {
+        let guard = GLOBAL_EVASION_CONTROLLER.read().await;
+        if guard.is_some() {
+            return;
         }
-        
-        GLOBAL_EVASION_CONTROLLER.as_mut().unwrap()
+    }
+
+    let mut controller = MasterEvasionController::new().await;
+    controller.initialize_stealth_systems().await;
+
+    let mut guard = GLOBAL_EVASION_CONTROLLER.write().await;
+    if guard.is_none() {
+        *guard = Some(controller);
     }
 }
 
@@ -173,8 +177,16 @@ where
     F: FnOnce() -> T + Send + 'static,
     T: Send + 'static,
 {
-    let controller = initialize_global_evasion().await;
-    controller.execute_with_evasion(func).await
+    // Ensure initialized
+    initialize_global_evasion().await;
+
+    let guard = GLOBAL_EVASION_CONTROLLER.read().await;
+    if let Some(ref controller) = *guard {
+        controller.execute_with_evasion(func).await
+    } else {
+        // Fallback  should never happen after initialize
+        func()
+    }
 }
 
 /// Runtime evasion metrics

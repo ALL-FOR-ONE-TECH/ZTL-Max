@@ -491,9 +491,9 @@ pub fn detect_virtual_machine() -> VmDetectionResult {
             warn!("[Anti-VM] VM Type: {:?}", vm);
         }
     } else {
-        info!("[Anti-VM] ✓ Appears to be running on bare metal (confidence: {}%)", 100 - confidence);
+        info!("[Anti-VM]  Appears to be running on bare metal (confidence: {}%)", 100 - confidence);
         if !real_apps.is_empty() {
-            info!("[Anti-VM] ✓ User apps like {:?} indicate real PC", 
+            info!("[Anti-VM]  User apps like {:?} indicate real PC", 
                 real_apps.iter().take(3).collect::<Vec<_>>());
         }
     }
@@ -517,9 +517,9 @@ pub fn init() -> VmDetectionResult {
     let result = detect_virtual_machine();
     
     if result.is_vm {
-        warn!("⚠️ [Anti-VM] Running in VM/Sandbox - modifying behavior");
+        warn!(" [Anti-VM] Running in VM/Sandbox - modifying behavior");
     } else {
-        info!("✓ [Anti-VM] Bare metal detected - normal operation");
+        info!(" [Anti-VM] Bare metal detected - normal operation");
     }
     
     result

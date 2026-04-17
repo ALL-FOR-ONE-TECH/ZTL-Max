@@ -139,7 +139,7 @@ fn install_macos_autostart() -> Result<(), Box<dyn std::error::Error>> {
     
     // Load the launch agent
     let output = std::process::Command::new("launchctl")
-        .args(&["load", plist_file.to_str().unwrap()])
+        .args(&["load", plist_file.to_str().unwrap_or("")])
         .output();
     
     match output {
@@ -167,7 +167,7 @@ fn remove_macos_autostart() -> Result<(), Box<dyn std::error::Error>> {
     // Unload the launch agent first
     if plist_file.exists() {
         let output = std::process::Command::new("launchctl")
-            .args(&["unload", plist_file.to_str().unwrap()])
+            .args(&["unload", plist_file.to_str().unwrap_or("")])
             .output();
         
         match output {

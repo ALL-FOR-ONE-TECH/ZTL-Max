@@ -100,7 +100,7 @@ impl PortManager {
     fn is_port_serving(port: u16) -> bool {
         use std::net::TcpStream;
         match TcpStream::connect_timeout(
-            &format!("127.0.0.1:{}", port).parse().unwrap(),
+            &format!("127.0.0.1:{}", port).parse().unwrap_or_else(|_| "127.0.0.1:0".parse().unwrap()),
             std::time::Duration::from_millis(500)
         ) {
             Ok(_) => true,  // Connection succeeded = server is running

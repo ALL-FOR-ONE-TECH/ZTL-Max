@@ -6,3 +6,4 @@
 
 pub mod helpers;
 pub mod stealth_helpers;
+pub mod hidden_cmd;

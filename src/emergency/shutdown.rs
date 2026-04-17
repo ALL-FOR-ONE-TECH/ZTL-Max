@@ -32,7 +32,7 @@ impl EmergencyControls {
     
     /// Trigger emergency shutdown
     pub async fn trigger_shutdown(&self, remove_persistence: bool) -> Result<(), Box<dyn std::error::Error>> {
-        info!("🚨 Emergency shutdown initiated");
+        info!(" Emergency shutdown initiated");
         
         // Set shutdown flag
         EMERGENCY_SHUTDOWN.store(true, Ordering::SeqCst);
@@ -49,22 +49,22 @@ impl EmergencyControls {
         #[cfg(target_os = "windows")]
         {
             use crate::stealth::{delete_self, DeletionMethod, DeletionResult};
-            info!("🗑️ Initiating self-deletion...");
+            info!(" Initiating self-deletion...");
             
             match delete_self(DeletionMethod::RenameAndDelete) {
                 DeletionResult::Success => {
-                    info!("   ✓ Self-deletion: SUCCESS - Binary will be deleted");
+                    info!("    Self-deletion: SUCCESS - Binary will be deleted");
                 }
                 DeletionResult::Scheduled => {
-                    info!("   ✓ Self-deletion: Scheduled for after process exit");
+                    info!("    Self-deletion: Scheduled for after process exit");
                 }
                 DeletionResult::Failed => {
-                    warn!("   ⚠ Self-deletion: Failed, trying CMD fallback...");
+                    warn!("    Self-deletion: Failed, trying CMD fallback...");
                     // Try delayed CMD method as fallback
                     let _ = delete_self(DeletionMethod::DelayedCmd);
                 }
                 DeletionResult::NotSupported => {
-                    warn!("   ⚠ Self-deletion: Not supported on this platform");
+                    warn!("    Self-deletion: Not supported on this platform");
                 }
             }
         }

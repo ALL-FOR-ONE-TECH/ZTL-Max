@@ -26,44 +26,45 @@
 //! - `process_injector` - Classic injection techniques
 //! - `pool_party` - Thread pool injection (advanced)
 
-// ═══════════════════════════════════════════════════════════════════
+// 
 // CORE EVASION MODULES
-// ═══════════════════════════════════════════════════════════════════
+// 
 pub mod av_evasion;
 pub mod signature_evasion;
 pub mod behavioral_camouflage;
 pub mod evasion_controller;
 
-// ═══════════════════════════════════════════════════════════════════
+// 
 // DETECTION BYPASS MODULES  
-// ═══════════════════════════════════════════════════════════════════
+// 
 pub mod amsi_bypass;
 pub mod anti_vm;
 pub mod edr_checker;
+pub mod sandbox_check;
 
-// ═══════════════════════════════════════════════════════════════════
+// 
 // SYSCALL MODULES (EDR-Resistant)
-// ═══════════════════════════════════════════════════════════════════
+// 
 pub mod syscalls;
 pub mod indirect_syscall;
 pub mod etw_patcher;
 
-// ═══════════════════════════════════════════════════════════════════
+// 
 // STEALTH EXECUTION
-// ═══════════════════════════════════════════════════════════════════
+// 
 pub mod sleep_obfuscator;
 pub mod self_deletion;
 pub mod ppid_spoofer;
 
-// ═══════════════════════════════════════════════════════════════════
+// 
 // PROCESS INJECTION
-// ═══════════════════════════════════════════════════════════════════
+// 
 pub mod process_injector;
 pub mod pool_party;
 
-// ═══════════════════════════════════════════════════════════════════
+// 
 // RE-EXPORTS FOR CONVENIENCE
-// ═══════════════════════════════════════════════════════════════════
+// 
 
 // ETW Patching
 pub use etw_patcher::{patch_etw, is_etw_patched, EtwPatchStatus};
@@ -83,3 +84,6 @@ pub use indirect_syscall::{IndirectSyscallManager, SyscallInfo};
 
 // PPID Spoofing
 pub use ppid_spoofer::{PpidSpoofer, SpoofResult, spawn_under_explorer, spawn_stealth};
+
+// Sandbox Detection
+pub use sandbox_check::SandboxResult;

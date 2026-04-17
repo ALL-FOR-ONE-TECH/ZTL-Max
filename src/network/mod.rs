@@ -9,9 +9,9 @@
 //! - `connectivity_monitor` - Network status monitoring
 //! - `resilient_transfer` - Fault-tolerant file transfers
 
-// ═══════════════════════════════════════════════════════════════════
+// 
 // CORE NETWORKING
-// ═══════════════════════════════════════════════════════════════════
+// 
 pub mod port_manager;
 pub mod tunnel_manager;
 pub mod ngrok;

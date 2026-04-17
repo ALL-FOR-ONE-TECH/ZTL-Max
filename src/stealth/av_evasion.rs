@@ -48,7 +48,7 @@ impl FunctionDispatcher {
         // Use runtime-generated function names to avoid static signatures
         let timestamp = SystemTime::now()
             .duration_since(UNIX_EPOCH)
-            .unwrap()
+            .unwrap_or_default()
             .as_secs();
         
         let base_name = format!("op_{}", timestamp % 10000);
@@ -71,7 +71,7 @@ impl FunctionDispatcher {
     pub fn execute(&self, operation_type: &str) -> bool {
         let timestamp = SystemTime::now()
             .duration_since(UNIX_EPOCH)
-            .unwrap()
+            .unwrap_or_default()
             .as_secs();
         
         let base_name = format!("op_{}", timestamp % 10000);
