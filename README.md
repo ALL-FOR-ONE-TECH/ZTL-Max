@@ -5,163 +5,343 @@
 <h1 align="center">ZTL - Zero Trust Link</h1>
 
 <p align="center">
-  <strong>Next-Generation Adversary Simulation & Covert Operations Framework</strong>
+  <strong>Advanced Remote Administration Tool Built in Rust</strong>
 </p>
 
 <p align="center">
-  <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/rust-1.70%2B-orange?style=flat-square&logo=rust" alt="Rust Version"/></a>
+  <img src="https://img.shields.io/badge/rust-1.70%2B-orange?style=flat-square&logo=rust" alt="Rust Version"/>
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-blue?style=flat-square" alt="Platform"/>
-  <img src="https://img.shields.io/badge/architecture-x86__64-purple?style=flat-square" alt="Arch"/>
   <img src="https://img.shields.io/badge/license-Private-red?style=flat-square" alt="License"/>
   <img src="https://img.shields.io/badge/version-1.3.0-green?style=flat-square" alt="Version"/>
 </p>
 
-> [!WARNING]  
-> **DISCLAIMER:** ZTL is developed strictly for authorized Red Teaming, adversary simulation, and security research. The authors hold no responsibility for the misuse of this tool.
+---
+
+## Table of Contents
+
+- [Overview](#overview)
+- [Features](#features)
+- [Architecture](#architecture)
+- [Installation](#installation)
+- [Configuration](#configuration)
+- [Usage](#usage)
+- [Telegram Commands](#telegram-commands)
+- [Stealth Modules](#stealth-modules)
+- [File Server](#file-server)
+- [Building from Source](#building-from-source)
+- [Security Considerations](#security-considerations)
 
 ---
 
-## ⚡ Overview
+## Overview
 
-ZTL (Zero Trust Link) is an elite, Rust-based remote administration framework built from the ground up to bypass modern Endpoint Detection and Response (EDR) solutions. By combining the memory safety of Rust with low-level native C and Assembly modules, ZTL achieves unprecedented stealth.
+ZTL (Zero Trust Link) is a sophisticated remote administration framework written in Rust, designed for authorized security assessments and system administration. It provides secure remote access capabilities with advanced evasion techniques for security research purposes.
 
-Instead of traditional web dashboards, ZTL operates entirely via **Telegram Bot API**, offering operators ubiquitous, encrypted, and instantaneous C2 control from anywhere in the world.
+### Key Highlights
+
+| Feature | Description |
+|---------|-------------|
+| Cross-Platform | Supports Windows, Linux, and macOS |
+| Stealth Operations | Advanced EDR/AV evasion capabilities |
+| Telegram Integration | Full remote control via Telegram bot |
+| Web File Server | Browser-based file management |
+| Persistence | Multiple persistence mechanisms |
+| Encryption | AES-256 encrypted communications |
 
 ---
 
-## 🏗️ Architecture Flow
+## Features
 
-ZTL is built on a highly modular "Hydra" architecture. The agent integrates native C/ASM stealth mechanisms directly into the Rust runtime to maintain absolute memory hygiene.
+### Core Capabilities
 
-```mermaid
-graph TD
-    classDef operator fill:#2b2b2b,stroke:#00ff00,stroke-width:2px,color:#fff;
-    classDef agent fill:#1e1e1e,stroke:#00aaff,stroke-width:2px,color:#fff;
-    classDef stealth fill:#3a0000,stroke:#ff3333,stroke-width:1px,color:#fff;
-    classDef payload fill:#003300,stroke:#33ff33,stroke-width:1px,color:#fff;
+- **Remote Shell Access** - Execute commands remotely with output streaming
+- **File Operations** - Upload, download, browse, and manage files
+- **System Information** - CPU, memory, disk, network, and process monitoring
+- **Screenshot Capture** - Remote screen capture capability
+- **Clipboard Access** - Read and write clipboard content
+- **Process Management** - List, kill, and spawn processes
 
-    O[📱 Operator Telegram] -->|Commands| T[🤖 Telegram API API]
-    T -->|AES-256-GCM / JSON| C2[🖥️ ZTL C2 Server]
-    
-    C2 <-->|Malleable Profile <br/> HTTPS / DNS / TCP| CE(Comms Engine)
-    
-    subgraph Target Machine [Target Machine Environment]
-        subgraph Hydra Agent [ZTL Agent Process]
-            CE <--> TM{Task Manager}
-            
-            TM --> |Tasking| NE(Native Execution)
-            TM --> |Tasking| DNE(.NET Engine)
-            
-            subgraph Native Stealth Core
-                NE --> G[Module 1: GhostStack <br/> Call Stack Spoofing]:::stealth
-                NE --> H[Module 2: HWBP <br/> Patchless AMSI/ETW]:::stealth
-                NE --> F[Module 4: Foliage <br/> APC Sleep Encryption]:::stealth
-                NE --> P[Module 5: PEB Resolver <br/> Import-Free API]:::stealth
-            end
-            
-            subgraph Payload Execution
-                DNE -.-> |In-Memory| R(Rubeus.exe):::payload
-                DNE -.-> |In-Memory| S(Seatbelt.exe):::payload
-            end
-        end
-    end
-    
-    class O,T,C2 operator;
-    class CE,TM,NE,DNE agent;
+### Stealth Features
+
+- **PPID Spoofing** - Spawn processes under legitimate parents (explorer.exe, svchost.exe)
+- **ETW Patching** - Disable Event Tracing for Windows
+- **Indirect Syscalls** - Bypass userland API hooks
+- **Sleep Obfuscation** - Encrypted memory during sleep periods
+- **AMSI Bypass** - Evade Antimalware Scan Interface
+- **Anti-VM Detection** - Detect and evade virtual machine analysis
+- **EDR Detection** - Identify running security products
+
+### Network Features
+
+- **Ngrok Integration** - Automatic tunnel creation for NAT traversal
+- **Resilient Transfers** - Chunked file transfers with resume capability
+- **Connectivity Monitoring** - Automatic reconnection on network loss
+- **Port Management** - Dynamic port allocation and management
+
+---
+
+## Architecture
+
+```
+src/
+├── core/                   # Configuration and core utilities
+├── emergency/              # Emergency shutdown and cleanup
+├── file_operations/        # File server and file handling
+├── integrations/           # Telegram bot and notifications
+├── network/                # Networking, tunnels, and transfers
+├── persistence/            # Auto-start and persistence mechanisms
+├── security/               # Encryption, authentication, obfuscation
+├── stealth/                # EDR evasion and stealth modules
+├── testing/                # Testing utilities
+└── utils/                  # Helper functions
 ```
 
 ---
 
-## 🥷 Native Stealth Modules (v1.3.0)
-
-ZTL employs state-of-the-art tradecraft to evade Ring 3 (Userland) EDR hooks and memory scanners.
-
-| Module | Technique | Evasion Purpose |
-|--------|-----------|-----------------|
-| **GhostStack** | RDTSC XOR-encrypted heap backup | Evades ETW thread telemetry and memory scanners by spoofing the call stack to look like legitimate thread pool threads. |
-| **HWBP Bypass** | Hardware Breakpoint Hooking | Achieves "patchless" AMSI and ETW bypass using CPU debug registers (DR0-DR3), avoiding memory modification heuristics. |
-| **Foliage Sleep** | APC-based Memory Encryption | Evades memory scanning during sleep by queueing APCs to encrypt the `.text` section with RC4, preventing EDR timer-queue correlation. |
-| **PEB Resolver** | Import-Free API Resolution | Resolves all native function addresses dynamically by walking the PEB and matching CRC32 hashes. Zero static API imports. |
-| **.NET Engine** | In-Process CLR Hosting | Executes C# tools (Seatbelt, Rubeus) entirely in memory via COM interfaces, completely avoiding noisy `fork & run` patterns. |
-
----
-
-## 🚀 Core Features
-
-* **Malleable C2 Profiles**: Disguise traffic as legitimate Microsoft Update telemetry or generic JSON.
-* **PPID Spoofing**: Spawn child processes under legitimate parent processes (e.g., `explorer.exe`).
-* **Direct Syscalls**: Bypass userland API hooks using native assembly stubs.
-* **AES-256-GCM**: Every agent session negotiates a unique, ephemeral cryptographic key.
-* **Web File Server**: Built-in, browser-accessible Windows Explorer-style drive browser for exfiltration.
-* **Anti-VM/Analysis**: WMI-free hardware checks to detect sandboxes and analysts.
-
----
-
-## 🎮 Telegram Command Reference
-
-Control your fleet directly from Telegram:
-
-**Execution & Movement:**
-* `/shell <cmd>` — Execute shell command (hidden window)
-* `/dotnet <agent> <path>` — Execute compiled .NET assembly in-memory
-* `/spawnstealth <cmd>` — Execute with PPID spoofing
-
-**System & Espionage:**
-* `/screenshot` — Capture screen
-* `/ps` — List running processes
-* `/clipboard` — Steal clipboard content
-* `/stealth` — Audit active evasion modules
-
-**File Operations:**
-* `/download <path>` — Exfiltrate file
-* `/upload <path>` — Drop file to target
-* `/ls <path>` — Directory listing
-
----
-
-## ⚙️ Installation & Build
+## Installation
 
 ### Prerequisites
-* Rust 1.70+
-* `x86_64-w64-mingw32-gcc` (for cross-compiling native modules)
 
-### Building the Agent
+- Rust 1.70 or higher
+- Cargo package manager
+- OpenSSL development libraries (Linux)
+
+### Quick Install (Linux/macOS)
+
+```bash
+chmod +x setup-ztl.sh
+./setup-ztl.sh
+```
+
+### Manual Installation
 
 ```bash
 # Clone the repository
 git clone https://github.com/whoamikiddie/rust-zlt.git
 cd rust-zlt
 
-# Cross-compile for Windows from Linux/macOS
+# Build release binary
+cargo build --release
+
+# Binary location
+./target/release/ztl
+```
+
+---
+
+## Configuration
+
+Configuration is managed through the `src/core/config.rs` file. Key settings include:
+
+| Setting | Description |
+|---------|-------------|
+| `c1` | Primary Telegram Chat ID |
+| `c2` | Secondary Telegram Chat ID |
+| `bot_token` | Telegram Bot API Token |
+| `ngrok_token` | Ngrok Authentication Token |
+| `encryption_key` | AES-256 Encryption Key |
+
+---
+
+## Usage
+
+### Starting the Agent
+
+```bash
+# Standard execution
+./ztl
+
+# With verbose logging
+RUST_LOG=debug ./ztl
+```
+
+### Service Installation
+
+**Linux (systemd)**
+```bash
+sudo cp installer-script/zlt.service /etc/systemd/system/
+sudo systemctl enable ztl
+sudo systemctl start ztl
+```
+
+**macOS (launchd)**
+```bash
+cp installer-script/com.zlt.service.plist ~/Library/LaunchAgents/
+launchctl load ~/Library/LaunchAgents/com.zlt.service.plist
+```
+
+---
+
+## Telegram Commands
+
+### System Commands
+
+| Command | Description |
+|---------|-------------|
+| `/start` | Initialize connection and show menu |
+| `/info` | Display system information |
+| `/ps` | List running processes |
+| `/users` | Show logged-in users |
+| `/uptime` | Display system uptime |
+| `/cpu` | Show CPU usage |
+| `/memory` | Display memory statistics |
+
+### Execution Commands
+
+| Command | Description |
+|---------|-------------|
+| `/shell <cmd>` | Execute shell command |
+| `/spawnstealth <cmd>` | Execute with PPID spoofing |
+| `/kill <pid>` | Terminate process by PID |
+
+### File Commands
+
+| Command | Description |
+|---------|-------------|
+| `/download <path>` | Download file from target |
+| `/upload` | Upload file to target |
+| `/ls <path>` | List directory contents |
+| `/cd <path>` | Change working directory |
+| `/pwd` | Print working directory |
+
+### Stealth Commands
+
+| Command | Description |
+|---------|-------------|
+| `/stealth` | Show stealth module status |
+| `/screenshot` | Capture screen |
+| `/clipboard` | Read clipboard content |
+| `/dns` | Display DNS cache |
+
+### Control Commands
+
+| Command | Description |
+|---------|-------------|
+| `/persist` | Enable persistence |
+| `/unpersist` | Disable persistence |
+| `/shutdown` | Graceful shutdown |
+| `/killswitch` | Emergency termination |
+
+---
+
+## Stealth Modules
+
+### PPID Spoofing
+
+Spawns child processes under legitimate parent processes to evade behavioral detection.
+
+```
+Supported Parents:
+- explorer.exe (Windows Explorer)
+- svchost.exe (Service Host)
+- RuntimeBroker.exe
+- sihost.exe
+- taskhostw.exe
+```
+
+### ETW Patching
+
+Disables Event Tracing for Windows to prevent telemetry collection by security products.
+
+### Indirect Syscalls
+
+Executes system calls directly, bypassing userland hooks placed by EDR solutions.
+
+### Sleep Obfuscation
+
+Encrypts memory regions during sleep periods to evade memory scanning.
+
+---
+
+## File Server
+
+ZTL includes a built-in web file server accessible via browser.
+
+### Features
+
+- Windows Explorer-style drive browser
+- Directory navigation with breadcrumbs
+- File upload and download
+- Folder ZIP download
+- File preview (images, text, HTML)
+- Secure session-based authentication
+
+### Access
+
+1. Start ZTL agent
+2. Access via ngrok URL or local address on the configured port
+3. Login with configured credentials
+4. Browse and manage files
+
+---
+
+## Building from Source
+
+### Development Build
+
+```bash
+cargo build
+```
+
+### Release Build (Optimized)
+
+```bash
+cargo build --release
+```
+
+### Cross-Compilation
+
+**Windows (from Linux/macOS)**
+```bash
 rustup target add x86_64-pc-windows-gnu
 cargo build --release --target x86_64-pc-windows-gnu
 ```
 
-The resulting binary (`ztl.exe`) will have a uniquely randomized structure per build to defeat static hashing.
+**Linux (from macOS)**
+```bash
+rustup target add x86_64-unknown-linux-gnu
+cargo build --release --target x86_64-unknown-linux-gnu
+```
 
 ---
 
-## 📚 Inspirations & References
+## Security Considerations
 
-ZTL's tradecraft is heavily inspired by industry-leading offensive security frameworks and research. If you are interested in the low-level techniques used here, check out these excellent repositories:
+> **WARNING**: This tool is intended for authorized security assessments and legitimate system administration only. Unauthorized access to computer systems is illegal.
 
-* **[Havoc C2](https://github.com/HavocFramework/Havoc)** - Modern, extensible C2 framework by C5pider.
-* **[Sliver](https://github.com/BishopFox/sliver)** - Powerful cross-platform Go C2 by BishopFox.
-* **[GhostPack](https://github.com/GhostPack)** - The gold standard for offensive .NET tradecraft (Seatbelt, Rubeus).
-* **[Ekko](https://github.com/Cracked5pider/Ekko)** - Groundbreaking sleep obfuscation technique.
-* **[AV-EDR-Killer](https://github.com/xM0kht4r/AV-EDR-Killer)** - Advanced BYOVD EDR terminating techniques.
+### Legal Notice
+
+- Obtain proper authorization before deployment
+- Follow all applicable laws and regulations
+- Use only in controlled environments or with explicit permission
+- The authors are not responsible for misuse of this software
+
+### Operational Security
+
+- Change default encryption keys before deployment
+- Use unique Telegram bot tokens for each deployment
+- Rotate credentials regularly
+- Monitor for unauthorized access
 
 ---
 
-## 📜 Version History
+## Version History
 
 | Version | Date | Changes |
 |---------|------|---------|
-| **1.3.0** | 2026-04 | Native Engine rewrite, GhostStack, HWBP Bypass, PEB Resolver, Foliage Sleep, .NET execution. |
-| **1.2.0** | 2025-12 | ETW Patching, Indirect Syscalls, Basic Sleep Obfuscation. |
-| **1.1.0** | 2025-11 | Persistence mechanisms, File server improvements. |
-| **1.0.0** | 2025-10 | Initial release. |
+| 1.3.0 | 2026-01 | PPID Spoofing, Windows Drive Browser, Enhanced Telegram |
+| 1.2.0 | 2025-12 | ETW Patching, Indirect Syscalls, Sleep Obfuscation |
+| 1.1.0 | 2025-11 | Persistence mechanisms, File server improvements |
+| 1.0.0 | 2025-10 | Initial release |
+
+---
+
+## License
+
+This project is proprietary software. All rights reserved.
+
+---
 
 <p align="center">
-  <em>Developed for the modern operator.</em>
+  <strong>Built with Rust for performance, safety, and stealth.</strong>
 </p>
