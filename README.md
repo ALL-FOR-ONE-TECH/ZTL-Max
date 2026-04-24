@@ -63,13 +63,13 @@ ZTL (Zero Trust Link) is a sophisticated remote administration framework written
 
 ### Stealth Features
 
+- **GhostStack (Call Stack Spoofing)** - RDTSC XOR-encrypted heap backup for thread stack frames
+- **HWBP Bypass** - Patchless AMSI/ETW evasion using hardware breakpoints (DR0-DR3)
+- **PEB API Resolver** - Import-free API resolution via PEB walk and CRC32 hashing
+- **Foliage Sleep** - APC-based `.text` encryption during sleep cycles
+- **In-Memory .NET Execution** - Host CLR directly to run assemblies without `fork&run`
 - **PPID Spoofing** - Spawn processes under legitimate parents (explorer.exe, svchost.exe)
-- **ETW Patching** - Disable Event Tracing for Windows
-- **Indirect Syscalls** - Bypass userland API hooks
-- **Sleep Obfuscation** - Encrypted memory during sleep periods
-- **AMSI Bypass** - Evade Antimalware Scan Interface
-- **Anti-VM Detection** - Detect and evade virtual machine analysis
-- **EDR Detection** - Identify running security products
+- **Anti-VM & Anti-Analysis** - WMI-free hardware checks and artifact detection
 
 ### Network Features
 
@@ -224,32 +224,22 @@ launchctl load ~/Library/LaunchAgents/com.zlt.service.plist
 
 ---
 
-## Stealth Modules
+## Native Stealth Modules
 
-### PPID Spoofing
+### Module 1: GhostStack (Call Stack Spoofing)
+Evades ETW thread telemetry and memory scanners by spoofing the call stack to look like legitimate thread pool threads. The real return addresses are backed up to the heap and XOR-encrypted using a key derived from the CPU's Time Stamp Counter (`__rdtsc()`).
 
-Spawns child processes under legitimate parent processes to evade behavioral detection.
+### Module 2: HWBP Bypass (Hardware Breakpoints)
+Achieves "patchless" AMSI and ETW bypass. Instead of modifying memory (which triggers EDR memory protection heuristics), it uses CPU debug registers (DR0-DR3) and a Vectored Exception Handler (VEH) to manipulate registers exactly when AMSI/ETW functions are called.
 
-```
-Supported Parents:
-- explorer.exe (Windows Explorer)
-- svchost.exe (Service Host)
-- RuntimeBroker.exe
-- sihost.exe
-- taskhostw.exe
-```
+### Module 4: Foliage Sleep
+Evades memory scanning during sleep by queueing APCs (Asynchronous Procedure Calls) to transition memory permissions, encrypt the `.text` section using `SystemFunction032` (RC4), and sleep. Using APCs prevents EDRs from correlating timer queues with memory protection changes.
 
-### ETW Patching
+### Module 5: PEB Resolver
+Ensures the agent has zero static imports for suspicious APIs. All native function addresses are resolved dynamically at runtime by walking the Process Environment Block (PEB) and matching CRC32 hashes of exported function names.
 
-Disables Event Tracing for Windows to prevent telemetry collection by security products.
-
-### Indirect Syscalls
-
-Executes system calls directly, bypassing userland hooks placed by EDR solutions.
-
-### Sleep Obfuscation
-
-Encrypts memory regions during sleep periods to evade memory scanning.
+### In-Memory .NET Execution
+Unlike traditional C2s that use `fork&run` (spawning `rundll32` and injecting), ZTL hosts the .NET Common Language Runtime (CLR) directly inside the agent process via COM interfaces. This allows execution of C# offensive tools (Seatbelt, Rubeus) filelessly without noisy process creation.
 
 ---
 
@@ -329,7 +319,7 @@ cargo build --release --target x86_64-unknown-linux-gnu
 
 | Version | Date | Changes |
 |---------|------|---------|
-| 1.3.0 | 2026-01 | PPID Spoofing, Windows Drive Browser, Enhanced Telegram |
+| 1.3.0 | 2026-04 | Native Engine rewrite, GhostStack, HWBP Bypass, PEB Resolver, Foliage, .NET execution |
 | 1.2.0 | 2025-12 | ETW Patching, Indirect Syscalls, Sleep Obfuscation |
 | 1.1.0 | 2025-11 | Persistence mechanisms, File server improvements |
 | 1.0.0 | 2025-10 | Initial release |
