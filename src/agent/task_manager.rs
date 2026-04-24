@@ -188,8 +188,13 @@ pub enum TaskType {
 impl std::fmt::Display for TaskType {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            TaskType::Shell { command, .. } => write!(f, "Shell: {}", 
-                if command.len() > 40 { format!("{}...", &command[..40]) } else { command.clone() }),
+            TaskType::Shell { command, .. } => {
+                let display = if command.len() > 40 {
+                    let end = command.char_indices().nth(40).map(|(i,_)| i).unwrap_or(command.len());
+                    format!("{}...", &command[..end])
+                } else { command.clone() };
+                write!(f, "Shell: {}", display)
+            },
             TaskType::ProcessList => write!(f, "Process List"),
             TaskType::Screenshot => write!(f, "Screenshot"),
             TaskType::SystemInfo => write!(f, "System Info"),
@@ -394,12 +399,13 @@ impl TaskResult {
             .map(|ms| format!(" ({}ms)", ms))
             .unwrap_or_default();
         
-        let mut msg = format!("{} Task [{}]{}\n", status, &self.task_id[..8], duration);
+        let mut msg = format!("{} Task [{}]{}\n", status, &self.task_id[..8.min(self.task_id.len())], duration);
         
         if let Some(ref output) = self.output {
             // Truncate long output for Telegram (4096 char limit)
             let truncated = if output.len() > 3500 {
-                format!("{}...\n\n[Truncated: {} bytes total]", &output[..3500], output.len())
+                let end = output.char_indices().take_while(|&(i,_)| i < 3500).last().map(|(i,c)| i + c.len_utf8()).unwrap_or(output.len());
+                format!("{}...\n\n[Truncated: {} bytes total]", &output[..end], output.len())
             } else {
                 output.clone()
             };
@@ -456,7 +462,7 @@ impl Task {
     pub fn new(agent_id: &str, task_type: TaskType, created_by: &str) -> Self {
         let priority = TaskPriority::default_for(&task_type);
         let id = Uuid::new_v4().to_string();
-        let short_id = id[..8].to_string();
+        let short_id = id[..8.min(id.len())].to_string();
         
         Self {
             id,
@@ -634,53 +640,56 @@ impl TaskManager {
                 // Cleanup waiter on timeout
                 let mut waiters = self.result_waiters.write().await;
                 waiters.remove(&task_id);
-                Err(format!("Task [{}] timed out after {:?}", &task_id[..8], timeout))
+                Err(format!("Task [{}] timed out after {:?}", &task_id[..8.min(task_id.len())], timeout))
             }
         }
     }
     
     /// Get all pending tasks for an agent (called during check-in)
     /// 
-    /// Returns tasks in priority order (Critical  High  Normal  Low).
+    /// Returns tasks in priority order (Critical → High → Normal → Low).
     /// Marks all returned tasks as Dispatched.
+    ///
+    /// Lock ordering: queues lock is acquired and released BEFORE task_history
+    /// lock to prevent deadlock with submit_result() which takes task_history first.
     pub async fn get_pending_tasks(&self, agent_id: &str) -> Vec<Task> {
-        let mut queues = self.queues.write().await;
-        
-        if let Some(queue) = queues.get_mut(agent_id) {
-            let mut dispatched = Vec::new();
-            
-            // Take all pending tasks
-            let pending: Vec<Task> = queue.drain(..)
-                .filter(|t| t.status == TaskStatus::Pending)
-                .collect();
-            
-            for mut task in pending {
-                task.mark_dispatched();
-                
-                // Update task in history
-                let task_id = task.id.clone();
-                dispatched.push(task.clone());
-                
-                // Update history entry
-                let mut history = self.task_history.write().await;
-                history.insert(task_id, task);
+        // Phase 1: Extract pending tasks from queue (hold queue lock briefly)
+        let mut dispatched = Vec::new();
+        {
+            let mut queues = self.queues.write().await;
+            if let Some(queue) = queues.get_mut(agent_id) {
+                // Retain non-pending tasks in queue; extract only pending ones
+                let mut kept = VecDeque::new();
+                for task in queue.drain(..) {
+                    if task.status == TaskStatus::Pending {
+                        let mut t = task;
+                        t.mark_dispatched();
+                        dispatched.push(t);
+                    } else {
+                        kept.push_back(task);
+                    }
+                }
+                *queue = kept;
             }
-            
-            if !dispatched.is_empty() {
-                debug!(" Dispatching {} tasks to agent {}", 
-                       dispatched.len(), &agent_id[..8.min(agent_id.len())]);
+        } // ← queue lock dropped here
+
+        // Phase 2: Batch-update history (separate lock scope, no deadlock risk)
+        if !dispatched.is_empty() {
+            let mut history = self.task_history.write().await;
+            for task in &dispatched {
+                history.insert(task.id.clone(), task.clone());
             }
-            
-            dispatched
-        } else {
-            Vec::new()
+            debug!(" Dispatching {} tasks to agent {}", 
+                   dispatched.len(), &agent_id[..8.min(agent_id.len())]);
         }
+        
+        dispatched
     }
     
     /// Submit a result for a previously dispatched task
     pub async fn submit_result(&self, task_id: &str, result: TaskResult) {
         info!(" Result received for task [{}]: {}", 
-              &task_id[..8], if result.success { "success" } else { "failed" });
+              &task_id[..8.min(task_id.len())], if result.success { "success" } else { "failed" });
         
         // Update task in history
         {
@@ -715,7 +724,7 @@ impl TaskManager {
                     queue.retain(|t| t.id != task_id);
                 }
                 
-                info!(" Task [{}] cancelled", &task_id[..8]);
+                info!(" Task [{}] cancelled", &task_id[..8.min(task_id.len())]);
                 return true;
             }
         }
@@ -770,7 +779,7 @@ impl TaskManager {
         }
         
         for id in &timed_out {
-            warn!(" Task [{}] timed out", &id[..8]);
+            warn!(" Task [{}] timed out", &id[..8.min(id.len())]);
         }
     }
     

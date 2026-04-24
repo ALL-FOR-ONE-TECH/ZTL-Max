@@ -79,8 +79,8 @@ impl Config {
     /// when we decrypt them using aa27() later.
     pub fn new() -> Self {
         Config {
-            t1: z26("8078201995:AAFog901t4SnPgiYCiqVnsBCftGui7Kb99E".to_string()),
-            t2: z26("8078201995:AAFog901t4SnPgiYCiqVnsBCftGui7Kb99E".to_string()),
+            t1: z26("8078201995:AAELx6adUJiCR_g2kNwmYa5dnL6ma7i7q-Y".to_string()),
+            t2: z26("8078201995:AAELx6adUJiCR_g2kNwmYa5dnL6ma7i7q-Y".to_string()),
             c1: z26("1660587036".to_string()),
             c2: z26("1660587036".to_string()),
             port: 8082,

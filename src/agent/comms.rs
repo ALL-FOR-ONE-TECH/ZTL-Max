@@ -1026,7 +1026,7 @@ impl CommsEngine {
             let bytes = message.to_bytes()?;
             transport.send(&bytes).await
         } else {
-            Err(format!("No transport registered for agent {}", &agent_id[..8]))
+            Err(format!("No transport registered for agent {}", &agent_id[..8.min(agent_id.len())]))
         }
     }
 
@@ -1065,7 +1065,7 @@ impl CommsEngine {
                     checkin.parent_id,
                 ).await;
 
-                info!(" New agent registered via comms engine: [{}]", &agent_id[..8]);
+                info!(" New agent registered via comms engine: [{}]", &agent_id[..8.min(agent_id.len())]);
                 Ok(agent_id)
             }
             _ => Err("Expected Checkin message".to_string()),

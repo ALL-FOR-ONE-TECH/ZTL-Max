@@ -74,4 +74,4 @@ coverage/
 # Security audit reports (sensitive)
 SECURITY_AUDIT_REPORT.md
 ADVANCED_RND_RESEARCH.md
-.skill
+implementation_plan.md

@@ -1,4 +1,4 @@
-// build.rs - Compile native C++ stealth code, set Windows subsystem,
+// build.rs - Compile native C stealth code, set Windows subsystem,
 //            add PE resources (version info + icon), and generate random padding
 
 fn main() {
@@ -6,27 +6,38 @@ fn main() {
     
     if target.contains("windows") {
         // ═══════════════════════════════════════════════════════════════
-        // 1. Compile C++ native library (unhook + direct_syscalls)
+        // 1. Compile all native C modules into a single static library
+        //    Pure C — no g++ dependency required for cross-compilation.
         // ═══════════════════════════════════════════════════════════════
         cc::Build::new()
-            .cpp(true)
-            .file("src/native/unhook.cpp")
-            .file("src/native/direct_syscalls.cpp")
-            .flag_if_supported("-std=c++17")
-            .flag_if_supported("/std:c++17")
+            .file("src/native/c/ghoststack.c")
+            .file("src/native/c/hwbp_bypass.c")
+            .file("src/native/c/unhook.c")
+            .file("src/native/c/direct_syscalls.c")
+            .file("src/native/c/peb_resolver.c")
+            .file("src/native/c/foliage_sleep.c")
+            .include("src/native/c")
+            .flag_if_supported("-std=c11")
+            .flag_if_supported("/std:c11")
             .warnings(false)
-            .compile("ztl_native");
+            .compile("ztl_native_v2");
         
-        // For MinGW/GNU: compile the ASM syscall stubs (GAS syntax)
+        // For MinGW/GNU: compile the ASM stubs (GAS syntax)
         if target.contains("gnu") {
             cc::Build::new()
                 .file("src/native/syscalls.S")
                 .compile("ztl_syscalls");
             
+            // GhostStack ASM stubs (GAS syntax)
+            cc::Build::new()
+                .file("src/native/asm/ghoststack.S")
+                .compile("ztl_ghoststack");
+            
             // MinGW linker flag for GUI subsystem
             println!("cargo:rustc-link-arg=-Wl,--subsystem,windows");
         } else {
             // MSVC: ASM stubs are inline in the C++ (shellcode approach)
+            // GhostStack MASM stubs would need ml64.exe -- handled by C fallback
             println!("cargo:rustc-link-arg=/SUBSYSTEM:WINDOWS");
             println!("cargo:rustc-link-arg=/ENTRY:mainCRTStartup");
         }
@@ -54,6 +65,18 @@ fn main() {
     generate_padding();
     
     println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-changed=src/native/c/ghoststack.c");
+    println!("cargo:rerun-if-changed=src/native/c/ghoststack.h");
+    println!("cargo:rerun-if-changed=src/native/asm/ghoststack.S");
+    println!("cargo:rerun-if-changed=src/native/asm/ghoststack_masm.asm");
+    println!("cargo:rerun-if-changed=src/native/c/hwbp_bypass.c");
+    println!("cargo:rerun-if-changed=src/native/c/hwbp_bypass.h");
+    println!("cargo:rerun-if-changed=src/native/c/unhook.c");
+    println!("cargo:rerun-if-changed=src/native/c/direct_syscalls.c");
+    println!("cargo:rerun-if-changed=src/native/c/peb_resolver.c");
+    println!("cargo:rerun-if-changed=src/native/c/peb_resolver.h");
+    println!("cargo:rerun-if-changed=src/native/c/foliage_sleep.c");
+    println!("cargo:rerun-if-changed=src/native/c/foliage_sleep.h");
 }
 
 /// Generate random padding data that gets embedded in the binary.

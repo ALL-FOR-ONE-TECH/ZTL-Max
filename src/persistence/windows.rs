@@ -22,7 +22,7 @@
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use crate::utils::hidden_cmd::hidden_cmd;
 use log::{info, warn, error};
 use winreg::enums::*;
 use winreg::RegKey;
@@ -112,7 +112,7 @@ impl AutostartManager {
             self.exe_path.parent().unwrap_or(Path::new("")).to_string_lossy()
         );
         
-        let output = Command::new("powershell")
+        let output = hidden_cmd("powershell")
             .args(&["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", &ps_script])
             .output()?;
         
