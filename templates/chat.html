@@ -1,0 +1,2366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Z Stealth Messenger — Secure Chat Viewer & Builder</title>
+    
+    <!-- Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <!-- FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        :root {
+            --bg-base: #060713;
+            --bg-panel: rgba(13, 14, 33, 0.75);
+            --bg-card: rgba(22, 23, 50, 0.5);
+            --border-glow: rgba(124, 58, 237, 0.25);
+            --border-glow-focus: rgba(124, 58, 237, 0.6);
+            --text-primary: #f8fafc;
+            --text-secondary: #94a3b8;
+            --primary: #7c3aed;
+            --primary-glow: rgba(124, 58, 237, 0.4);
+            --accent-cyan: #06b6d4;
+            --accent-green: #10b981;
+            --accent-red: #ef4444;
+            --glass-blur: blur(16px);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: var(--bg-base);
+            color: var(--text-primary);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow-x: hidden;
+            background-image: 
+                radial-gradient(at 0% 0%, rgba(124, 58, 237, 0.08) 0px, transparent 50%),
+                radial-gradient(at 100% 100%, rgba(6, 182, 212, 0.08) 0px, transparent 50%),
+                radial-gradient(at 50% 50%, rgba(13, 14, 33, 0.95) 0px, var(--bg-base) 100%);
+            background-attachment: fixed;
+        }
+
+        header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 1rem 2rem;
+            background: rgba(6, 7, 19, 0.8);
+            backdrop-filter: var(--glass-blur);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        .logo-section {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+
+        .logo-section i {
+            font-size: 1.5rem;
+            color: var(--accent-cyan);
+            text-shadow: 0 0 10px rgba(6, 182, 212, 0.5);
+        }
+
+        .logo-section h1 {
+            font-family: 'Outfit', sans-serif;
+            font-size: 1.25rem;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+            background: linear-gradient(135deg, var(--text-primary) 30%, var(--text-secondary));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .logo-badge {
+            background: rgba(6, 182, 212, 0.15);
+            border: 1px solid rgba(6, 182, 212, 0.3);
+            color: var(--accent-cyan);
+            font-size: 0.7rem;
+            font-weight: 600;
+            padding: 0.2rem 0.5rem;
+            border-radius: 4px;
+            text-transform: uppercase;
+        }
+
+        .nav-actions {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.6rem 1.2rem;
+            border-radius: 0.5rem;
+            font-weight: 500;
+            font-size: 0.9rem;
+            cursor: pointer;
+            transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+            text-decoration: none;
+            border: none;
+        }
+
+        .btn-secondary {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            color: var(--text-primary);
+        }
+
+        .btn-secondary:hover {
+            background: rgba(255, 255, 255, 0.1);
+            border-color: rgba(255, 255, 255, 0.15);
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, var(--primary), #6366f1);
+            color: #fff;
+            box-shadow: 0 4px 15px var(--primary-glow);
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 6px 20px rgba(124, 58, 237, 0.6);
+        }
+
+        .container {
+            display: flex;
+            flex: 1;
+            padding: 1.5rem;
+            gap: 1.5rem;
+            max-width: 1600px;
+            margin: 0 auto;
+            width: 100%;
+        }
+
+        /* Dual Column Layout for Builder */
+        .builder-mode {
+            display: grid;
+            grid-template-columns: 420px 1fr;
+            width: 100%;
+            gap: 1.5rem;
+        }
+
+        /* Single Column Layout for Viewer */
+        .viewer-mode {
+            display: flex;
+            justify-content: center;
+            align-items: stretch;
+            width: 100%;
+            max-width: 1000px;
+            margin: 0 auto;
+        }
+
+        .glass-panel {
+            background: var(--bg-panel);
+            backdrop-filter: var(--glass-blur);
+            border: 1px solid var(--border-glow);
+            border-radius: 0.8rem;
+            padding: 1.5rem;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+        }
+
+        /* Left configuration panel in builder */
+        .config-sidebar {
+            overflow-y: auto;
+            max-height: calc(100vh - 120px);
+            gap: 1.25rem;
+        }
+
+        .section-title {
+            font-family: 'Outfit', sans-serif;
+            font-size: 1.05rem;
+            font-weight: 600;
+            color: var(--accent-cyan);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            padding-bottom: 0.5rem;
+            margin-bottom: 0.75rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .form-group {
+            display: flex;
+            flex-direction: column;
+            gap: 0.4rem;
+            margin-bottom: 1rem;
+        }
+
+        .form-group label {
+            font-size: 0.8rem;
+            font-weight: 500;
+            color: var(--text-secondary);
+        }
+
+        .form-input {
+            background: rgba(22, 23, 50, 0.8);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            padding: 0.65rem 0.85rem;
+            border-radius: 0.4rem;
+            color: var(--text-primary);
+            font-family: inherit;
+            font-size: 0.9rem;
+            transition: all 0.2s;
+        }
+
+        .form-input:focus {
+            outline: none;
+            border-color: var(--primary);
+            box-shadow: 0 0 8px var(--primary-glow);
+        }
+
+        /* Senders management */
+        .senders-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.4rem;
+            margin-bottom: 0.5rem;
+        }
+
+        .sender-chip {
+            background: var(--bg-card);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            padding: 0.35rem 0.75rem;
+            border-radius: 2rem;
+            font-size: 0.8rem;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+        }
+
+        .sender-chip.active {
+            border-color: var(--accent-cyan);
+            background: rgba(6, 182, 212, 0.1);
+        }
+
+        .sender-chip i {
+            cursor: pointer;
+            color: var(--text-secondary);
+        }
+
+        .sender-chip i:hover {
+            color: var(--accent-red);
+        }
+
+        /* Message builder area */
+        .message-editor-box {
+            background: var(--bg-card);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            border-radius: 0.5rem;
+            padding: 0.75rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.75rem;
+            margin-bottom: 1rem;
+        }
+
+        /* Attachment preview styling */
+        .attachment-preview {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            background: rgba(6, 7, 19, 0.6);
+            padding: 0.5rem 0.75rem;
+            border-radius: 0.4rem;
+            border: 1px dashed rgba(255, 255, 255, 0.1);
+            position: relative;
+        }
+
+        .attachment-preview img {
+            width: 40px;
+            height: 40px;
+            object-fit: cover;
+            border-radius: 4px;
+        }
+
+        .attachment-preview i.remove-att {
+            position: absolute;
+            top: 4px;
+            right: 4px;
+            cursor: pointer;
+            color: var(--text-secondary);
+            font-size: 0.8rem;
+        }
+
+        .attachment-preview i.remove-att:hover {
+            color: var(--accent-red);
+        }
+
+        /* Chat Display panel (shared between builder and viewer) */
+        .chat-display-panel {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            height: calc(100vh - 120px);
+            position: relative;
+            overflow: hidden;
+            background: rgba(13, 14, 33, 0.4);
+            border: 1px solid var(--border-glow);
+            border-radius: 0.8rem;
+        }
+
+        /* Chat header info */
+        .chat-display-header {
+            padding: 1rem 1.5rem;
+            background: rgba(6, 7, 19, 0.75);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .chat-info {
+            display: flex;
+            flex-direction: column;
+            gap: 0.2rem;
+        }
+
+        .chat-title-text {
+            font-family: 'Outfit', sans-serif;
+            font-size: 1.1rem;
+            font-weight: 600;
+        }
+
+        .chat-meta-text {
+            font-size: 0.75rem;
+            color: var(--text-secondary);
+        }
+
+        .chat-security-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            font-size: 0.75rem;
+            color: var(--accent-green);
+            background: rgba(16, 185, 129, 0.1);
+            border: 1px solid rgba(16, 185, 129, 0.2);
+            padding: 0.3rem 0.65rem;
+            border-radius: 20px;
+            font-weight: 500;
+        }
+
+        .chat-security-badge.locked {
+            color: var(--accent-red);
+            background: rgba(239, 68, 68, 0.1);
+            border-color: rgba(239, 68, 68, 0.2);
+        }
+
+        /* Messages stream */
+        .messages-container {
+            flex: 1;
+            padding: 1.5rem;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 1.25rem;
+        }
+
+        /* Scrollbar styling */
+        .messages-container::-webkit-scrollbar,
+        .config-sidebar::-webkit-scrollbar {
+            width: 6px;
+        }
+        .messages-container::-webkit-scrollbar-thumb,
+        .config-sidebar::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 3px;
+        }
+        .messages-container::-webkit-scrollbar-thumb:hover,
+        .config-sidebar::-webkit-scrollbar-thumb:hover {
+            background: rgba(255, 255, 255, 0.2);
+        }
+
+        /* Message item styling */
+        .message-row {
+            display: flex;
+            align-items: flex-start;
+            gap: 0.75rem;
+            max-width: 75%;
+        }
+
+        .message-row.incoming {
+            align-self: flex-start;
+        }
+
+        .message-row.outgoing {
+            align-self: flex-end;
+            flex-direction: row-reverse;
+        }
+
+        .avatar {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.85rem;
+            font-weight: 700;
+            color: #fff;
+            flex-shrink: 0;
+            font-family: 'Outfit', sans-serif;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.3);
+            box-shadow: 0 0 10px var(--avatar-glow, rgba(124, 58, 237, 0.3));
+            border: 1.5px solid rgba(255, 255, 255, 0.15);
+        }
+
+        .message-bubble {
+            background: rgba(22, 23, 50, 0.75);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 0.75rem;
+            padding: 0.8rem 1rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.4rem;
+            position: relative;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+        }
+
+        .message-row.incoming .message-bubble {
+            border-top-left-radius: 0.1rem;
+        }
+
+        .message-row.outgoing .message-bubble {
+            border-top-right-radius: 0.1rem;
+            background: rgba(124, 58, 237, 0.25);
+            border-color: rgba(124, 58, 237, 0.4);
+        }
+
+        .message-sender {
+            font-family: 'Outfit', sans-serif;
+            font-size: 0.75rem;
+            font-weight: 600;
+            color: var(--accent-cyan);
+        }
+
+        .message-row.outgoing .message-sender {
+            color: #c084fc;
+            text-align: right;
+        }
+
+        .message-content {
+            font-size: 0.92rem;
+            line-height: 1.45;
+            color: var(--text-primary);
+            word-break: break-word;
+            white-space: pre-wrap;
+        }
+
+        /* Message attachment styling */
+        .message-media {
+            margin-top: 0.4rem;
+            border-radius: 0.5rem;
+            overflow: hidden;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .message-media img {
+            max-width: 100%;
+            max-height: 250px;
+            display: block;
+            object-fit: contain;
+            cursor: pointer;
+            transition: opacity 0.2s;
+        }
+
+        .message-media img:hover {
+            opacity: 0.9;
+        }
+
+        /* Custom Audio Player */
+        .custom-audio-player {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            background: rgba(6, 7, 19, 0.7);
+            padding: 0.6rem 0.9rem;
+            border-radius: 0.5rem;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            margin-top: 0.4rem;
+            min-width: 250px;
+        }
+
+        .audio-ctrl-btn {
+            background: var(--primary);
+            border: none;
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .audio-ctrl-btn:hover {
+            transform: scale(1.08);
+            box-shadow: 0 0 8px var(--primary-glow);
+        }
+
+        .waveform-mock {
+            display: flex;
+            align-items: center;
+            gap: 2.5px;
+            flex: 1;
+            height: 24px;
+        }
+
+        .waveform-bar {
+            width: 3px;
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 1px;
+            height: 50%;
+            transition: background-color 0.2s;
+        }
+
+        .waveform-mock.playing .waveform-bar {
+            background: var(--accent-cyan);
+            animation: bounceWave 1.2s infinite ease-in-out;
+        }
+
+        .waveform-mock.playing .waveform-bar:nth-child(2n) {
+            animation-delay: 0.15s;
+        }
+        .waveform-mock.playing .waveform-bar:nth-child(3n) {
+            animation-delay: 0.3s;
+        }
+        .waveform-mock.playing .waveform-bar:nth-child(4n) {
+            animation-delay: 0.45s;
+        }
+
+        @keyframes bounceWave {
+            0%, 100% { height: 30%; }
+            50% { height: 90%; }
+        }
+
+        .audio-time {
+            font-size: 0.7rem;
+            color: var(--text-secondary);
+            font-family: monospace;
+        }
+
+        .message-timestamp {
+            font-size: 0.7rem;
+            color: var(--text-secondary);
+            align-self: flex-end;
+            margin-top: 0.2rem;
+        }
+
+        .message-row.outgoing .message-timestamp {
+            align-self: flex-end;
+        }
+
+        /* Chat input for Builder */
+        .chat-display-input-bar {
+            padding: 1rem 1.5rem;
+            background: rgba(6, 7, 19, 0.8);
+            border-top: 1px solid rgba(255, 255, 255, 0.06);
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+
+        .chat-input-textarea {
+            flex: 1;
+            background: rgba(22, 23, 50, 0.8);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 0.4rem;
+            color: var(--text-primary);
+            padding: 0.65rem 0.85rem;
+            font-family: inherit;
+            font-size: 0.9rem;
+            resize: none;
+            height: 38px;
+            line-height: 20px;
+            transition: border-color 0.2s;
+        }
+
+        .chat-input-textarea:focus {
+            outline: none;
+            border-color: var(--primary);
+        }
+
+        /* Password Modal screen overlay */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(6, 7, 19, 0.9);
+            backdrop-filter: blur(24px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+            transition: opacity 0.3s;
+        }
+
+        .modal-card {
+            width: 100%;
+            max-width: 420px;
+            background: rgba(16, 17, 36, 0.7);
+            border: 1px solid var(--primary);
+            box-shadow: 0 0 30px var(--primary-glow);
+            border-radius: 0.8rem;
+            padding: 2rem;
+            text-align: center;
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+            animation: modalScale 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        @keyframes modalScale {
+            from { transform: scale(0.9); opacity: 0; }
+            to { transform: scale(1); opacity: 1; }
+        }
+
+        .modal-card i.lock-icon {
+            font-size: 3rem;
+            color: var(--accent-cyan);
+            text-shadow: 0 0 15px rgba(6, 182, 212, 0.6);
+        }
+
+        .modal-card h2 {
+            font-family: 'Outfit', sans-serif;
+            font-weight: 700;
+            font-size: 1.4rem;
+        }
+
+        .modal-card p {
+            color: var(--text-secondary);
+            font-size: 0.88rem;
+            line-height: 1.45;
+        }
+
+        /* Media Lightbox Overlay */
+        .lightbox-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.95);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 1100;
+        }
+
+        .lightbox-content {
+            max-width: 90%;
+            max-height: 90%;
+            position: relative;
+        }
+
+        .lightbox-content img {
+            max-width: 100%;
+            max-height: 90vh;
+            border-radius: 0.5rem;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+        }
+
+        .lightbox-close {
+            position: absolute;
+            top: -40px;
+            right: 0;
+            color: #fff;
+            font-size: 1.75rem;
+            cursor: pointer;
+            transition: color 0.2s;
+        }
+
+        .lightbox-close:hover {
+            color: var(--accent-red);
+        }
+
+        /* Tooltip & notification */
+        .toast {
+            position: fixed;
+            bottom: 2rem;
+            right: 2rem;
+            padding: 0.8rem 1.5rem;
+            background: rgba(16, 185, 129, 0.9);
+            color: white;
+            border-radius: 0.4rem;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+            z-index: 2000;
+            font-size: 0.9rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            transform: translateY(100px);
+            opacity: 0;
+            transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        .toast.show {
+            transform: translateY(0);
+            opacity: 1;
+        }
+
+        .toast.error {
+            background: rgba(239, 68, 68, 0.9);
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="logo-section">
+            <i class="fa-solid fa-comment-shield"></i>
+            <h1>Z Stealth Messenger</h1>
+            <span class="logo-badge">Secure Chat</span>
+        </div>
+        <div class="nav-actions">
+            <a href="/" class="btn btn-secondary"><i class="fa-solid fa-chevron-left"></i> File Explorer</a>
+        </div>
+    </header>
+
+    <div class="container" id="mainContainer">
+        <!-- JS inserts layout here based on mode -->
+    </div>
+
+    <!-- Password Modal -->
+    <div class="modal-overlay" id="passwordModal" style="display: none;">
+        <div class="modal-card">
+            <i class="fa-solid fa-lock lock-icon"></i>
+            <h2>Encrypted Chat Container</h2>
+            <p id="passwordPromptText">This chat is protected with AES-256-GCM container-level encryption. Derive key to decrypt payloads in-browser.</p>
+            <div class="form-group" style="text-align: left;">
+                <label for="modalPasswordInput">Container Password</label>
+                <input type="password" id="modalPasswordInput" class="form-input" placeholder="Enter password to decrypt..." autocomplete="current-password">
+            </div>
+            <button type="button" class="btn btn-primary" id="decryptSubmitBtn">
+                <i class="fa-solid fa-key"></i> Decrypt & Open Chat
+            </button>
+        </div>
+    </div>
+
+    <!-- Invite Link Modal -->
+    <div class="modal-overlay" id="inviteModal" style="display: none;">
+        <div class="modal-card" style="max-width: 480px;">
+            <i class="fa-solid fa-paper-plane" style="font-size: 2.5rem; color: var(--accent-cyan); margin-bottom: 1rem; text-shadow: 0 0 10px rgba(6,182,212,0.4);"></i>
+            <h2>1-on-1 Chat Invite</h2>
+            <p style="font-size: 0.9rem; color: var(--text-secondary); margin-bottom: 1.5rem;">
+                This secure invitation gives the guest access <strong>only</strong> to this specific 1-on-1 chat file.
+            </p>
+            <div class="form-group" style="text-align: left;">
+                <label for="inviteLinkInput">Share Invite Link</label>
+                <input type="text" id="inviteLinkInput" class="form-input" readonly onclick="this.select()" style="font-family: monospace; font-size: 0.85rem; background: rgba(0,0,0,0.3);">
+            </div>
+            <div style="display: flex; gap: 0.75rem; margin-top: 1.5rem; width: 100%;">
+                <button type="button" class="btn btn-primary" id="copyInviteBtn" style="flex: 1; justify-content: center;">
+                    <i class="fa-solid fa-copy"></i> Copy Link
+                </button>
+                <button type="button" class="btn btn-secondary" id="closeInviteBtn" style="flex: 1; justify-content: center;">
+                    Close
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Media Lightbox -->
+    <div class="lightbox-overlay" id="lightboxOverlay">
+        <div class="lightbox-content">
+            <i class="fa-solid fa-xmark lightbox-close" id="lightboxClose"></i>
+            <img src="" alt="Zoomed view" id="lightboxImg">
+        </div>
+    </div>
+
+    <!-- Notification Toast -->
+    <div class="toast" id="toast">
+        <i class="fa-solid fa-circle-check"></i>
+        <span id="toastMsg">Action complete</span>
+    </div>
+
+    <!-- Include JSZip via CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+    <script>
+        // --- Cryptographic Parameters ---
+        const MAGIC = "CHAT1"; // 5 bytes
+        const SALT_LEN = 16;
+        const NONCE_LEN = 12;
+        const ITERATIONS = 100000;
+
+        // --- Application State ---
+        let isViewerMode = false;
+        let chatFileUrl = null;
+        let chatTitle = "Operation Stealth Chat";
+        let chatCreated = new Date().toISOString();
+        let messages = [];
+        let senders = ["Operator", "Agent"];
+        let activeSender = "Operator";
+        let mediaFiles = {}; // filename -> blob
+        let pendingAttachment = null; // { name, type, data: ArrayBuffer }
+        
+        let is1to1Mode = true; // default 1-on-1 mode
+        let activeBuilderTab = "1to1";
+        let savedPasswordInMemory = "";
+        let lastModifiedCache = null;
+        let pollIntervalId = null;
+        let objectUrlCache = {};
+
+        function getOrCreateObjectUrl(path, blob) {
+            if (objectUrlCache[path]) {
+                return objectUrlCache[path];
+            }
+            const url = URL.createObjectURL(blob);
+            objectUrlCache[path] = url;
+            return url;
+        }
+
+        function revokeAllObjectUrls() {
+            for (let path in objectUrlCache) {
+                try {
+                    URL.revokeObjectURL(objectUrlCache[path]);
+                } catch (e) {
+                    console.error("Failed to revoke URL: ", e);
+                }
+            }
+            objectUrlCache = {};
+        }
+
+        function startPolling() {
+            if (!pollIntervalId && isViewerMode && chatFileUrl && savedPasswordInMemory) {
+                pollIntervalId = setInterval(pollForUpdates, 5000);
+                console.log("Sync polling started");
+            }
+        }
+
+        function stopPolling() {
+            if (pollIntervalId) {
+                clearInterval(pollIntervalId);
+                pollIntervalId = null;
+                console.log("Sync polling stopped");
+            }
+        }
+
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) {
+                stopPolling();
+            } else {
+                startPolling();
+                if (isViewerMode && chatFileUrl && savedPasswordInMemory) {
+                    pollForUpdates();
+                }
+            }
+        });
+
+        // Senders color schemes (derived from name hash)
+        function getSenderColor(name) {
+            let hash = 0;
+            for (let i = 0; i < name.length; i++) {
+                hash = name.charCodeAt(i) + ((hash << 5) - hash);
+            }
+            const h = Math.abs(hash) % 360;
+            return {
+                bg: `hsl(${h}, 70%, 45%)`,
+                glow: `rgba(${hslToRgb(h/360, 0.7, 0.45).join(',')}, 0.5)`
+            };
+        }
+
+        // Helper to convert HSL to RGB for glows
+        function hslToRgb(h, s, l) {
+            let r, g, b;
+            if (s === 0) {
+                r = g = b = l; // achromatic
+            } else {
+                const hue2rgb = (p, q, t) => {
+                    if (t < 0) t += 1;
+                    if (t > 1) t -= 1;
+                    if (t < 1/6) return p + (q - p) * 6 * t;
+                    if (t < 1/2) return q;
+                    if (t < 2/3) return p + (q - p) * (2/3 - t) * 6;
+                    return p;
+                };
+                const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+                const p = 2 * l - q;
+                r = hue2rgb(p, q, h + 1/3);
+                g = hue2rgb(p, q, h);
+                b = hue2rgb(p, q, h - 1/3);
+            }
+            return [Math.round(r * 255), Math.round(g * 255), Math.round(b * 255)];
+        }
+
+        // Show toast notifications
+        function showToast(msg, isError = false) {
+            const toast = document.getElementById('toast');
+            const toastMsg = document.getElementById('toastMsg');
+            toastMsg.innerText = msg;
+            if (isError) {
+                toast.classList.add('error');
+                toast.querySelector('i').className = "fa-solid fa-circle-exclamation";
+            } else {
+                toast.classList.remove('error');
+                toast.querySelector('i').className = "fa-solid fa-circle-check";
+            }
+            toast.classList.add('show');
+            setTimeout(() => {
+                toast.classList.remove('show');
+            }, 3000);
+        }
+
+        // --- Cryptography Subsystem (Web Crypto API) ---
+        async function deriveKey(password, salt) {
+            const encoder = new TextEncoder();
+            const passwordBytes = encoder.encode(password);
+            
+            const baseKey = await window.crypto.subtle.importKey(
+                "raw",
+                passwordBytes,
+                "PBKDF2",
+                false,
+                ["deriveKey"]
+            );
+            
+            return await window.crypto.subtle.deriveKey(
+                {
+                    name: "PBKDF2",
+                    salt: salt,
+                    iterations: ITERATIONS,
+                    hash: "SHA-256"
+                },
+                baseKey,
+                { name: "AES-GCM", length: 256 },
+                false,
+                ["encrypt", "decrypt"]
+            );
+        }
+
+        async function encryptContainer(zipBytes, password) {
+            const salt = window.crypto.getRandomValues(new Uint8Array(SALT_LEN));
+            const nonce = window.crypto.getRandomValues(new Uint8Array(NONCE_LEN));
+            const derivedKey = await deriveKey(password, salt);
+            
+            const encryptedBytes = await window.crypto.subtle.encrypt(
+                {
+                    name: "AES-GCM",
+                    iv: nonce,
+                    tagLength: 128
+                },
+                derivedKey,
+                zipBytes
+            );
+
+            // Construct final container payload
+            const magicBytes = new TextEncoder().encode(MAGIC);
+            const totalLen = magicBytes.length + salt.length + nonce.length + encryptedBytes.byteLength;
+            const container = new Uint8Array(totalLen);
+            
+            container.set(magicBytes, 0);
+            container.set(salt, magicBytes.length);
+            container.set(nonce, magicBytes.length + salt.length);
+            container.set(new Uint8Array(encryptedBytes), magicBytes.length + salt.length + nonce.length);
+            
+            return container.buffer;
+        }
+
+        async function decryptContainer(containerBuffer, password) {
+            const magicBytes = new TextEncoder().encode(MAGIC);
+            const headerMinLen = magicBytes.length + SALT_LEN + NONCE_LEN;
+            
+            if (containerBuffer.byteLength < headerMinLen) {
+                throw new Error("Invalid container format: file too small.");
+            }
+            
+            const containerBytes = new Uint8Array(containerBuffer);
+            
+            // Verify magic header
+            for (let i = 0; i < magicBytes.length; i++) {
+                if (containerBytes[i] !== magicBytes[i]) {
+                    throw new Error("Invalid container format: magic header mismatch.");
+                }
+            }
+            
+            const salt = containerBytes.slice(magicBytes.length, magicBytes.length + SALT_LEN);
+            const nonce = containerBytes.slice(magicBytes.length + SALT_LEN, headerMinLen);
+            const ciphertext = containerBytes.slice(headerMinLen);
+            
+            const derivedKey = await deriveKey(password, salt);
+            
+            return await window.crypto.subtle.decrypt(
+                {
+                    name: "AES-GCM",
+                    iv: nonce,
+                    tagLength: 128
+                },
+                derivedKey,
+                ciphertext
+            );
+        }
+
+        // SHA-256 for Javascript
+        async function sha256(message) {
+            const msgBuffer = new TextEncoder().encode(message);
+            const hashBuffer = await crypto.subtle.digest('SHA-256', msgBuffer);
+            const hashArray = Array.from(new Uint8Array(hashBuffer));
+            const hashHex = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+            return hashHex;
+        }
+
+        // Resilient ngrok tunnel recovery check
+        async function checkResilientTunnel() {
+            const urlParams = new URLSearchParams(window.location.search);
+            let shareToken = urlParams.get('share_token');
+            if (!shareToken && window.location.pathname.startsWith('/s/')) {
+                shareToken = window.location.pathname.split('/')[2];
+            }
+            
+            if (!shareToken) return;
+            
+            try {
+                const hashed = await sha256(shareToken);
+                const kvUrl = `https://kvdb.io/ztlsync_9a8f2c/${hashed}`;
+                
+                const res = await fetch(kvUrl);
+                if (res.ok) {
+                    const newTunnelUrl = (await res.text()).trim();
+                    if (newTunnelUrl && !newTunnelUrl.includes(window.location.host)) {
+                        const newOrigin = newTunnelUrl.replace(/\/$/, '');
+                        const newLocation = newOrigin + window.location.pathname + window.location.search;
+                        console.log("Ngrok tunnel change detected! Redirecting to: ", newLocation);
+                        window.location.replace(newLocation);
+                    }
+                }
+            } catch (e) {
+                console.warn("Failed to lookup resilient tunnel URL: ", e);
+            }
+        }
+
+        // --- Core UI & Page Initialization ---
+        window.addEventListener('DOMContentLoaded', async () => {
+            // Check for file parameter in the query URL
+            const urlParams = new URLSearchParams(window.location.search);
+            const filePath = urlParams.get('file');
+            const shareToken = urlParams.get('share_token');
+            
+            // Also check for shared file links loaded directly
+            const isSharedFilePage = window.location.pathname.startsWith('/s/');
+            
+            if (filePath || shareToken || isSharedFilePage) {
+                isViewerMode = true;
+                // Determine raw file path URL
+                if (shareToken) {
+                    const pParam = urlParams.get('p') || '';
+                    chatFileUrl = `/s/${shareToken}/raw?p=${encodeURIComponent(pParam)}`;
+                } else if (isSharedFilePage) {
+                    const token = window.location.pathname.split('/')[2];
+                    const pParam = urlParams.get('p') || '';
+                    chatFileUrl = `/s/${token}/raw?p=${encodeURIComponent(pParam)}`;
+                } else {
+                    chatFileUrl = `/raw?p=${encodeURIComponent(filePath)}`;
+                }
+                initViewerMode();
+            } else {
+                isViewerMode = false;
+                initBuilderMode();
+            }
+
+            // Lightbox listeners
+            document.getElementById('lightboxClose').addEventListener('click', () => {
+                document.getElementById('lightboxOverlay').style.display = 'none';
+            });
+            document.getElementById('lightboxOverlay').addEventListener('click', (e) => {
+                if (e.target.id === 'lightboxOverlay') {
+                    document.getElementById('lightboxOverlay').style.display = 'none';
+                }
+            });
+        });
+
+        // --- Mode 1: Chat Builder ---
+        function initBuilderMode() {
+            const container = document.getElementById('mainContainer');
+            container.className = "container builder-mode";
+            
+            container.innerHTML = `
+                <!-- Left Sidebar Configuration Panel -->
+                <div class="glass-panel config-sidebar">
+                    <div style="display:flex; background:rgba(0,0,0,0.25); padding:3px; border-radius:8px; margin-bottom:1rem; border: 1px solid rgba(255,255,255,0.06); gap:2px;">
+                        <button type="button" class="btn" id="modeBuilder1to1Btn" style="flex:1; padding:0.4rem; font-size:0.75rem; background:var(--primary); justify-content:center; color:white; border-radius:0.35rem; white-space:nowrap;">1-on-1</button>
+                        <button type="button" class="btn" id="modeBuilderGroupBtn" style="flex:1; padding:0.4rem; font-size:0.75rem; background:transparent; justify-content:center; color:white; border-radius:0.35rem; white-space:nowrap;">Group</button>
+                        <button type="button" class="btn" id="modeBuilderResolveBtn" style="flex:1; padding:0.4rem; font-size:0.75rem; background:transparent; justify-content:center; color:white; border-radius:0.35rem; white-space:nowrap;">Resolve Link</button>
+                    </div>
+
+                    <div id="configModeArea"></div>
+                    
+                    <div class="section-title"><i class="fa-solid fa-lock"></i> Encryption Password</div>
+                    <div class="form-group">
+                        <label for="chatPassword">Set Container Password</label>
+                        <input type="password" id="chatPassword" class="form-input" placeholder="Password to protect chat...">
+                    </div>
+                    <div class="form-group">
+                        <label for="chatPasswordConfirm">Confirm Password</label>
+                        <input type="password" id="chatPasswordConfirm" class="form-input" placeholder="Verify password...">
+                    </div>
+                    
+                    <button class="btn btn-primary" id="exportChatBtn" style="margin-top: auto; justify-content: center; font-weight: 600; margin-bottom: 0.5rem;">
+                        <i class="fa-solid fa-file-export"></i> Export Encrypted Chat (.chat)
+                    </button>
+                    <button class="btn btn-secondary" id="saveZtlChatBtn" style="justify-content: center; font-weight: 600; margin-bottom: 0.5rem;">
+                        <i class="fa-solid fa-cloud-arrow-up"></i> Save to ZTL Chats Folder
+                    </button>
+                    <button class="btn btn-secondary" id="generateInviteBtn" style="justify-content: center; font-weight: 600; background: rgba(34, 197, 94, 0.15); border: 1px solid rgba(34, 197, 94, 0.3); color: #22c55e;">
+                        <i class="fa-solid fa-user-plus"></i> Generate 1-on-1 Invite Link
+                    </button>
+                </div>
+
+                <!-- Right Live Preview Chat Stream -->
+                <div class="chat-display-panel">
+                    <div class="chat-display-header">
+                        <div class="chat-info">
+                            <div class="chat-title-text" id="liveChatTitle">${chatTitle}</div>
+                            <div class="chat-meta-text">Created: ${new Date(chatCreated).toLocaleString()} | 0 Messages</div>
+                        </div>
+                        <div class="chat-security-badge"><i class="fa-solid fa-shield-halved"></i> AES-256-GCM Secure</div>
+                    </div>
+                    
+                    <!-- Messages container -->
+                    <div class="messages-container" id="liveMessagesContainer">
+                        <!-- Message items dynamic -->
+                        <div style="margin: auto; text-align: center; color: var(--text-secondary); max-width: 300px; font-size: 0.9rem;">
+                            <i class="fa-solid fa-comment-dots" style="font-size: 2rem; color: var(--primary); margin-bottom: 0.75rem;"></i>
+                            <p>Build the conversation. Select who speaks, type a message, attach images or audio clips, and click Add.</p>
+                        </div>
+                    </div>
+                    
+                    <!-- Builder Input Box -->
+                    <div class="message-editor-box" style="margin: 0 1.5rem 1rem 1.5rem;">
+                        <div style="display:flex; justify-content: space-between; align-items:center;">
+                            <span style="font-size:0.8rem; color: var(--text-secondary)">Active Speaker:</span>
+                            <div id="senderSelectorList" style="display:flex; gap:0.4rem;"></div>
+                        </div>
+                        <div id="builderAttachmentArea" style="display:none; margin-top:0.5rem;"></div>
+                        <div style="display:flex; gap:0.5rem; align-items:center; margin-top:0.5rem;">
+                            <button type="button" class="btn btn-secondary" id="attachBtn" title="Attach image or audio clip"><i class="fa-solid fa-paperclip"></i></button>
+                            <input type="file" id="mediaFileInput" style="display:none;" accept="image/*,audio/*">
+                            <textarea id="builderMsgText" class="chat-input-textarea" placeholder="Type a message to add to preview..."></textarea>
+                            <button class="btn btn-primary" id="addMessageBtn" style="padding: 0.65rem 1.2rem;"><i class="fa-solid fa-plus"></i> Add</button>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            // Wire up sidebar tabs
+            const btn1to1 = document.getElementById('modeBuilder1to1Btn');
+            const btnGroup = document.getElementById('modeBuilderGroupBtn');
+            const btnResolve = document.getElementById('modeBuilderResolveBtn');
+            
+            btn1to1.addEventListener('click', () => {
+                activeBuilderTab = "1to1";
+                is1to1Mode = true;
+                btn1to1.style.background = 'var(--primary)';
+                btnGroup.style.background = 'transparent';
+                btnResolve.style.background = 'transparent';
+                renderConfigArea();
+            });
+            btnGroup.addEventListener('click', () => {
+                activeBuilderTab = "group";
+                is1to1Mode = false;
+                btn1to1.style.background = 'transparent';
+                btnGroup.style.background = 'var(--primary)';
+                btnResolve.style.background = 'transparent';
+                renderConfigArea();
+            });
+            btnResolve.addEventListener('click', () => {
+                activeBuilderTab = "resolve";
+                btn1to1.style.background = 'transparent';
+                btnGroup.style.background = 'transparent';
+                btnResolve.style.background = 'var(--primary)';
+                renderConfigArea();
+            });
+
+            // Rest of builder events
+            document.getElementById('attachBtn').addEventListener('click', () => {
+                document.getElementById('mediaFileInput').click();
+            });
+            document.getElementById('mediaFileInput').addEventListener('change', handleFileAttachment);
+            document.getElementById('addMessageBtn').addEventListener('click', addMessage);
+            document.getElementById('builderMsgText').addEventListener('keypress', (e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    addMessage();
+                }
+            });
+            document.getElementById('exportChatBtn').addEventListener('click', exportChatFile);
+            document.getElementById('saveZtlChatBtn').addEventListener('click', saveZtlChatFile);
+            document.getElementById('generateInviteBtn').addEventListener('click', generateInviteLink);
+
+            document.getElementById('closeInviteBtn').addEventListener('click', () => {
+                document.getElementById('inviteModal').style.display = 'none';
+            });
+            document.getElementById('copyInviteBtn').addEventListener('click', () => {
+                const inviteInput = document.getElementById('inviteLinkInput');
+                inviteInput.select();
+                navigator.clipboard.writeText(inviteInput.value);
+                showToast("Invite link copied to clipboard!");
+            });
+
+            renderConfigArea();
+            updateChatMetaText();
+        }
+
+        // Render configuration based on active sidebar tab
+        function renderConfigArea() {
+            const area = document.getElementById('configModeArea');
+            if (activeBuilderTab === "1to1") {
+                // Senders initially set to Operator & Guest
+                if (senders.length !== 2) {
+                    senders = ["Operator", "Guest"];
+                }
+                activeSender = senders[0];
+                chatTitle = `Chat with ${senders[1]}`;
+                document.getElementById('liveChatTitle').innerText = chatTitle;
+
+                area.innerHTML = `
+                    <div class="section-title"><i class="fa-solid fa-user-friends"></i> 1-on-1 Configuration</div>
+                    <div class="form-group">
+                        <label for="hostNameInput">Your Name (Host)</label>
+                        <input type="text" id="hostNameInput" class="form-input" value="${senders[0]}">
+                    </div>
+                    <div class="form-group">
+                        <label for="peerNameInput">Peer Name (Recipient)</label>
+                        <input type="text" id="peerNameInput" class="form-input" value="${senders[1]}">
+                    </div>
+                `;
+
+                const hostInput = document.getElementById('hostNameInput');
+                const peerInput = document.getElementById('peerNameInput');
+
+                const update1to1Senders = () => {
+                    const host = hostInput.value.trim() || "Operator";
+                    const peer = peerInput.value.trim() || "Guest";
+                    senders = [host, peer];
+                    if (!senders.includes(activeSender)) activeSender = senders[0];
+                    chatTitle = `Chat with ${peer}`;
+                    document.getElementById('liveChatTitle').innerText = chatTitle;
+                    renderSenderChips();
+                };
+
+                hostInput.addEventListener('input', update1to1Senders);
+                peerInput.addEventListener('input', update1to1Senders);
+                renderSenderChips();
+            } else if (activeBuilderTab === "group") {
+                area.innerHTML = `
+                    <div class="section-title"><i class="fa-solid fa-gear"></i> Chat Configuration</div>
+                    <div class="form-group">
+                        <label for="chatTitleInput">Chat Room Title</label>
+                        <input type="text" id="chatTitleInput" class="form-input" value="${chatTitle}">
+                    </div>
+                    
+                    <div class="section-title"><i class="fa-solid fa-users"></i> Participants</div>
+                    <div class="senders-list" id="sendersListContainer"></div>
+                    <div class="form-group" style="flex-direction: row; gap: 0.5rem;">
+                        <input type="text" id="newSenderInput" class="form-input" placeholder="Sender name..." style="flex: 1;">
+                        <button class="btn btn-secondary" id="addSenderBtn" style="padding: 0.5rem 1rem;"><i class="fa-solid fa-plus"></i></button>
+                    </div>
+                `;
+
+                document.getElementById('chatTitleInput').addEventListener('input', (e) => {
+                    chatTitle = e.target.value || "Operation Stealth Chat";
+                    document.getElementById('liveChatTitle').innerText = chatTitle;
+                    updateChatMetaText();
+                });
+
+                document.getElementById('addSenderBtn').addEventListener('click', addSender);
+                document.getElementById('newSenderInput').addEventListener('keypress', (e) => {
+                    if (e.key === 'Enter') addSender();
+                });
+
+                renderSenderChips();
+            } else if (activeBuilderTab === "resolve") {
+                area.innerHTML = `
+                    <div class="section-title"><i class="fa-solid fa-link"></i> Resilient Link Resolver</div>
+                    <p style="font-size:0.75rem; color:var(--text-secondary); margin-bottom:1rem; line-height:1.45;">
+                        If the host's ngrok tunnel restarted, your previous share link is dead. Paste the old share link or token below to retrieve the new active endpoint.
+                    </p>
+                    <div class="form-group">
+                        <label for="resolveLinkInput">Share Link or Token</label>
+                        <input type="text" id="resolveLinkInput" class="form-input" placeholder="Paste link or token here...">
+                    </div>
+                    <button class="btn btn-primary" id="doResolveBtn" style="width:100%; justify-content:center; margin-top:0.5rem;">
+                        <i class="fa-solid fa-route"></i> Resolve & Connect
+                    </button>
+                `;
+
+                document.getElementById('doResolveBtn').addEventListener('click', async () => {
+                    const val = document.getElementById('resolveLinkInput').value.trim();
+                    if (!val) {
+                        showToast("Please enter a link or token", true);
+                        return;
+                    }
+
+                    // Extract token
+                    let token = val;
+                    if (val.includes('/s/')) {
+                        const parts = val.split('/s/');
+                        token = parts[1].split('?')[0].split('/')[0];
+                    }
+
+                    showToast("Querying registry...");
+                    try {
+                        const hashed = await sha256(token);
+                        const kvUrl = `https://kvdb.io/ztlsync_9a8f2c/${hashed}`;
+                        const res = await fetch(kvUrl);
+                        if (res.ok) {
+                            const newTunnelUrl = (await res.text()).trim();
+                            if (newTunnelUrl) {
+                                const newOrigin = newTunnelUrl.replace(/\/$/, '');
+                                const newLocation = `${newOrigin}/s/${token}`;
+                                showToast("Tunnel found! Redirecting...");
+                                setTimeout(() => {
+                                    window.location.href = newLocation;
+                                }, 1000);
+                            } else {
+                                showToast("No active tunnel found for this token", true);
+                            }
+                        } else {
+                            showToast("Token not found or registry unreachable", true);
+                        }
+                    } catch (err) {
+                        console.error(err);
+                        showToast("Error resolving tunnel: " + err.message, true);
+                    }
+                });
+            }
+        }
+
+        // Render Senders list on the sidebar and selector list in the input bar
+        function renderSenderChips() {
+            const listContainer = document.getElementById('sendersListContainer');
+            if (listContainer) listContainer.innerHTML = '';
+            
+            const selectorList = document.getElementById('senderSelectorList');
+            if (selectorList) selectorList.innerHTML = '';
+
+            senders.forEach((sender) => {
+                // Sidebar chips (Group mode only)
+                if (listContainer && !is1to1Mode) {
+                    const chip = document.createElement('div');
+                    chip.className = 'sender-chip';
+                    const color = getSenderColor(sender);
+                    chip.style.setProperty('--avatar-glow', color.glow);
+                    
+                    chip.innerHTML = `
+                        <span style="width: 8px; height: 8px; border-radius: 50%; background: ${color.bg}; display:inline-block;"></span>
+                        <span>${sender}</span>
+                        ${senders.length > 1 ? `<i class="fa-solid fa-xmark remove-sender-btn" data-sender="${sender}"></i>` : ''}
+                    `;
+                    listContainer.appendChild(chip);
+                }
+
+                // Selector chips in input bar
+                if (selectorList) {
+                    const selChip = document.createElement('div');
+                    selChip.className = `sender-chip ${sender === activeSender ? 'active' : ''}`;
+                    selChip.style.cursor = 'pointer';
+                    const selColor = getSenderColor(sender);
+                    selChip.style.setProperty('--avatar-glow', selColor.glow);
+                    
+                    selChip.innerHTML = `
+                        <span style="width: 6px; height: 6px; border-radius: 50%; background: ${selColor.bg}; display:inline-block;"></span>
+                        <span>${sender}</span>
+                    `;
+                    selChip.addEventListener('click', () => {
+                        activeSender = sender;
+                        renderSenderChips();
+                    });
+                    selectorList.appendChild(selChip);
+                }
+            });
+
+            // Sidebar delete bindings
+            if (listContainer && !is1to1Mode) {
+                listContainer.querySelectorAll('.remove-sender-btn').forEach(btn => {
+                    btn.addEventListener('click', (e) => {
+                        const toRemove = e.target.getAttribute('data-sender');
+                        senders = senders.filter(s => s !== toRemove);
+                        if (activeSender === toRemove) activeSender = senders[0];
+                        renderSenderChips();
+                    });
+                });
+            }
+        }
+
+        function addSender() {
+            const input = document.getElementById('newSenderInput');
+            const name = input.value.trim();
+            if (!name) return;
+            if (senders.includes(name)) {
+                showToast("Sender already exists", true);
+                return;
+            }
+            senders.push(name);
+            input.value = '';
+            renderSenderChips();
+            showToast(`Added participant: ${name}`);
+        }
+
+        function handleFileAttachment(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(evt) {
+                pendingAttachment = {
+                    name: `media/${Date.now()}_${file.name}`,
+                    type: file.type.startsWith('image/') ? 'image' : 'audio',
+                    data: evt.target.result // ArrayBuffer
+                };
+                
+                const previewArea = document.getElementById('builderAttachmentArea');
+                previewArea.style.display = 'block';
+                
+                if (pendingAttachment.type === 'image') {
+                    const blob = new Blob([pendingAttachment.data], { type: file.type });
+                    const blobUrl = URL.createObjectURL(blob);
+                    previewArea.innerHTML = `
+                        <div class="attachment-preview">
+                            <img src="${blobUrl}" alt="Attachment">
+                            <span style="font-size:0.8rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:200px;">${file.name}</span>
+                            <i class="fa-solid fa-xmark remove-att" onclick="clearAttachment()"></i>
+                        </div>
+                    `;
+                } else {
+                    previewArea.innerHTML = `
+                        <div class="attachment-preview">
+                            <i class="fa-solid fa-file-audio" style="font-size: 1.5rem; color: var(--accent-cyan);"></i>
+                            <span style="font-size:0.8rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:200px;">${file.name} (Audio)</span>
+                            <i class="fa-solid fa-xmark remove-att" onclick="clearAttachment()"></i>
+                        </div>
+                    `;
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        window.clearAttachment = function() {
+            pendingAttachment = null;
+            document.getElementById('builderAttachmentArea').style.display = 'none';
+            document.getElementById('mediaFileInput').value = '';
+        }
+
+        function addMessage() {
+            const msgInput = document.getElementById('builderMsgText');
+            const content = msgInput.value.trim();
+            
+            if (!content && !pendingAttachment) {
+                return;
+            }
+
+            const message = {
+                id: `msg_${Date.now()}`,
+                sender: activeSender,
+                timestamp: new Date().toISOString()
+            };
+
+            if (pendingAttachment) {
+                message.type = pendingAttachment.type;
+                message.content = pendingAttachment.name;
+                message.caption = content;
+                mediaFiles[pendingAttachment.name] = new Blob([pendingAttachment.data]);
+                clearAttachment();
+            } else {
+                message.type = "text";
+                message.content = content;
+            }
+
+            messages.push(message);
+            msgInput.value = '';
+            
+            renderMessagesStream();
+            updateChatMetaText();
+        }
+
+        function updateChatMetaText() {
+            const header = document.querySelector('.chat-display-header .chat-meta-text');
+            if (header) {
+                header.innerText = `Created: ${new Date(chatCreated).toLocaleString()} | ${messages.length} Messages`;
+            }
+        }
+
+        // Render the message bubbles inside the live preview
+        function renderMessagesStream() {
+            const container = document.getElementById('liveMessagesContainer');
+            container.innerHTML = '';
+
+            if (messages.length === 0) {
+                container.innerHTML = `
+                    <div style="margin: auto; text-align: center; color: var(--text-secondary); max-width: 300px; font-size: 0.9rem;">
+                        <i class="fa-solid fa-comment-dots" style="font-size: 2rem; color: var(--primary); margin-bottom: 0.75rem;"></i>
+                        <p>Build the conversation. Select who speaks, type a message, attach images or audio clips, and click Add.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            messages.forEach((msg) => {
+                const row = document.createElement('div');
+                const isOutgoing = msg.sender === senders[0];
+                row.className = `message-row ${isOutgoing ? 'outgoing' : 'incoming'}`;
+                
+                const initials = msg.sender.substring(0, 2).toUpperCase();
+                const color = getSenderColor(msg.sender);
+                
+                let mediaHtml = '';
+                if (msg.type === 'image') {
+                    const blob = mediaFiles[msg.content];
+                    const url = blob ? getOrCreateObjectUrl(msg.content, blob) : '';
+                    mediaHtml = `
+                        <div class="message-media">
+                            <img src="${url}" alt="Shared Image" onclick="openLightbox('${url}')">
+                        </div>
+                    `;
+                } else if (msg.type === 'audio') {
+                    const blob = mediaFiles[msg.content];
+                    const url = blob ? getOrCreateObjectUrl(msg.content, blob) : '';
+                    mediaHtml = renderAudioPlayerHtml(msg.id, url);
+                }
+
+                const contentHtml = msg.type === 'text' 
+                    ? `<div class="message-content">${escapeHtml(msg.content)}</div>`
+                    : (msg.caption ? `<div class="message-content">${escapeHtml(msg.caption)}</div>` : '');
+
+                row.innerHTML = `
+                    <div class="avatar" style="background: ${color.bg}; --avatar-glow: ${color.glow}">${initials}</div>
+                    <div class="message-bubble">
+                        <div class="message-sender">${msg.sender}</div>
+                        ${mediaHtml}
+                        ${contentHtml}
+                        <div class="message-timestamp">${new Date(msg.timestamp).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</div>
+                    </div>
+                `;
+                
+                container.appendChild(row);
+                if (msg.type === 'audio') {
+                    initAudioPlayerEvents(msg.id);
+                }
+            });
+
+            container.scrollTop = container.scrollHeight;
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.innerText = text;
+            return div.innerHTML;
+        }
+
+        function openLightbox(url) {
+            const overlay = document.getElementById('lightboxOverlay');
+            const img = document.getElementById('lightboxImg');
+            img.src = url;
+            overlay.style.display = 'flex';
+        }
+
+        // HTML generator for customizable audio player
+        function renderAudioPlayerHtml(id, url) {
+            return `
+                <div class="custom-audio-player" id="player_${id}">
+                    <button class="audio-ctrl-btn" id="playbtn_${id}" data-url="${url}"><i class="fa-solid fa-play"></i></button>
+                    <div class="waveform-mock" id="wave_${id}">
+                        <div class="waveform-bar" style="height:40%;"></div>
+                        <div class="waveform-bar" style="height:60%;"></div>
+                        <div class="waveform-bar" style="height:80%;"></div>
+                        <div class="waveform-bar" style="height:50%;"></div>
+                        <div class="waveform-bar" style="height:30%;"></div>
+                        <div class="waveform-bar" style="height:70%;"></div>
+                        <div class="waveform-bar" style="height:90%;"></div>
+                        <div class="waveform-bar" style="height:60%;"></div>
+                        <div class="waveform-bar" style="height:40%;"></div>
+                        <div class="waveform-bar" style="height:20%;"></div>
+                        <div class="waveform-bar" style="height:50%;"></div>
+                        <div class="waveform-bar" style="height:70%;"></div>
+                    </div>
+                    <span class="audio-time" id="time_${id}">00:00</span>
+                    <audio id="audio_${id}" src="${url}" style="display:none;"></audio>
+                </div>
+            `;
+        }
+
+        // Events wire-up for customized inline audio player
+        function initAudioPlayerEvents(id) {
+            const audio = document.getElementById(`audio_${id}`);
+            const playBtn = document.getElementById(`playbtn_${id}`);
+            const wave = document.getElementById(`wave_${id}`);
+            const timeSpan = document.getElementById(`time_${id}`);
+
+            if (!audio || !playBtn) return;
+
+            playBtn.addEventListener('click', () => {
+                document.querySelectorAll('audio').forEach(otherAudio => {
+                    if (otherAudio.id !== audio.id && !otherAudio.paused) {
+                        otherAudio.pause();
+                        const otherId = otherAudio.id.split('_')[1];
+                        const otherPlayBtn = document.getElementById(`playbtn_${otherId}`);
+                        if (otherPlayBtn) otherPlayBtn.innerHTML = '<i class="fa-solid fa-play"></i>';
+                        const otherWave = document.getElementById(`wave_${otherId}`);
+                        if (otherWave) otherWave.classList.remove('playing');
+                    }
+                });
+
+                if (audio.paused) {
+                    audio.play();
+                    playBtn.innerHTML = '<i class="fa-solid fa-pause"></i>';
+                    wave.classList.add('playing');
+                } else {
+                    audio.pause();
+                    playBtn.innerHTML = '<i class="fa-solid fa-play"></i>';
+                    wave.classList.remove('playing');
+                }
+            });
+
+            audio.addEventListener('timeupdate', () => {
+                const mins = Math.floor(audio.currentTime / 60).toString().padStart(2, '0');
+                const secs = Math.floor(audio.currentTime % 60).toString().padStart(2, '0');
+                timeSpan.innerText = `${mins}:${secs}`;
+            });
+
+            audio.addEventListener('ended', () => {
+                playBtn.innerHTML = '<i class="fa-solid fa-play"></i>';
+                wave.classList.remove('playing');
+                timeSpan.innerText = '00:00';
+            });
+        }
+
+        // --- Export & Container Creation ---
+        async function exportChatFile() {
+            const passwordInput = document.getElementById('chatPassword');
+            const passwordConfirmInput = document.getElementById('chatPasswordConfirm');
+            const password = passwordInput.value;
+            const confirm = passwordConfirmInput.value;
+
+            if (messages.length === 0) {
+                showToast("Cannot export an empty chat log", true);
+                return;
+            }
+
+            if (!password) {
+                showToast("Please enter an encryption password", true);
+                return;
+            }
+
+            if (password !== confirm) {
+                showToast("Passwords do not match", true);
+                return;
+            }
+
+            try {
+                showToast("Compiling chat container...");
+                const zip = new JSZip();
+                
+                const manifest = {
+                    created: chatCreated,
+                    title: chatTitle,
+                    senders: senders,
+                    messages: messages.map(m => ({
+                        id: m.id,
+                        sender: m.sender,
+                        type: m.type,
+                        content: m.content,
+                        caption: m.caption,
+                        timestamp: m.timestamp
+                    }))
+                };
+                zip.file("manifest.json", JSON.stringify(manifest, null, 2));
+
+                const mediaFolder = zip.folder("media");
+                for (let path in mediaFiles) {
+                    const filename = path.replace("media/", "");
+                    mediaFolder.file(filename, mediaFiles[path]);
+                }
+
+                const zipArrayBuffer = await zip.generateAsync({type: "arraybuffer"});
+                showToast("Applying AES-256-GCM encryption...");
+                
+                const encryptedContainer = await encryptContainer(zipArrayBuffer, password);
+
+                const blob = new Blob([encryptedContainer], { type: "application/octet-stream" });
+                const link = document.createElement('a');
+                link.href = URL.createObjectURL(blob);
+                
+                const safeTitle = chatTitle.toLowerCase().replace(/[^a-z0-9]/g, '_');
+                link.download = `${safeTitle || 'stealth_chat'}.chat`;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+
+                showToast("Secure chat container exported!");
+            } catch (err) {
+                console.error(err);
+                showToast("Export failed: " + err.message, true);
+            }
+        }
+
+        async function saveZtlChatFile() {
+            const passwordInput = document.getElementById('chatPassword');
+            const passwordConfirmInput = document.getElementById('chatPasswordConfirm');
+            const password = passwordInput.value;
+            const confirm = passwordConfirmInput.value;
+
+            if (messages.length === 0) {
+                showToast("Cannot save an empty chat log", true);
+                return;
+            }
+
+            if (!password) {
+                showToast("Please enter an encryption password", true);
+                return;
+            }
+
+            if (password !== confirm) {
+                showToast("Passwords do not match", true);
+                return;
+            }
+
+            const defaultFilename = chatTitle.toLowerCase().replace(/[^a-z0-9]/g, '_');
+            const filenamePrompt = prompt("Enter a filename for the secure chat:", defaultFilename);
+            if (filenamePrompt === null) {
+                return;
+            }
+            const filename = filenamePrompt.trim() || defaultFilename;
+
+            try {
+                showToast("Compiling chat container...");
+                const zip = new JSZip();
+                
+                const manifest = {
+                    created: chatCreated,
+                    title: chatTitle,
+                    senders: senders,
+                    messages: messages.map(m => ({
+                        id: m.id,
+                        sender: m.sender,
+                        type: m.type,
+                        content: m.content,
+                        caption: m.caption,
+                        timestamp: m.timestamp
+                    }))
+                };
+                zip.file("manifest.json", JSON.stringify(manifest, null, 2));
+
+                const mediaFolder = zip.folder("media");
+                for (let path in mediaFiles) {
+                    const filename = path.replace("media/", "");
+                    mediaFolder.file(filename, mediaFiles[path]);
+                }
+
+                const zipArrayBuffer = await zip.generateAsync({type: "arraybuffer"});
+                showToast("Applying AES-256-GCM encryption...");
+                
+                const encryptedContainer = await encryptContainer(zipArrayBuffer, password);
+
+                showToast("Saving to ZTL chats folder...");
+                const response = await fetch(`/api/chat/save-new?name=${encodeURIComponent(filename)}`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/octet-stream'
+                    },
+                    body: encryptedContainer
+                });
+
+                if (response.ok) {
+                    const resJson = await response.json();
+                    showToast(`Chat successfully saved to chats folder!`);
+                    
+                    // Save password to session storage to bypass enter password prompt
+                    sessionStorage.setItem('temp_chat_password', password);
+                    
+                    // Redirect to the newly saved chat in viewer mode
+                    window.location.href = `/chat/viewer?file=${encodeURIComponent(resJson.path)}`;
+                } else {
+                    const errText = await response.text();
+                    showToast(`Failed to save: ${errText}`, true);
+                }
+            } catch (err) {
+                console.error(err);
+                showToast("Save failed: " + err.message, true);
+            }
+        }
+
+        async function generateInviteLink() {
+            const passwordInput = document.getElementById('chatPassword');
+            const passwordConfirmInput = document.getElementById('chatPasswordConfirm');
+            const password = passwordInput.value;
+            const confirm = passwordConfirmInput.value;
+
+            if (messages.length === 0) {
+                showToast("Cannot create an invite link for an empty chat log", true);
+                return;
+            }
+
+            if (!password) {
+                showToast("Please enter an encryption password", true);
+                return;
+            }
+
+            if (password !== confirm) {
+                showToast("Passwords do not match", true);
+                return;
+            }
+
+            const defaultFilename = chatTitle.toLowerCase().replace(/[^a-z0-9]/g, '_');
+            const filenamePrompt = prompt("Enter a filename for the secure chat container:", defaultFilename);
+            if (filenamePrompt === null) {
+                return;
+            }
+            const filename = filenamePrompt.trim() || defaultFilename;
+
+            try {
+                showToast("Compiling secure container...");
+                const zip = new JSZip();
+                
+                const manifest = {
+                    created: chatCreated,
+                    title: chatTitle,
+                    senders: senders,
+                    messages: messages.map(m => ({
+                        id: m.id,
+                        sender: m.sender,
+                        type: m.type,
+                        content: m.content,
+                        caption: m.caption,
+                        timestamp: m.timestamp
+                    }))
+                };
+                zip.file("manifest.json", JSON.stringify(manifest, null, 2));
+
+                const mediaFolder = zip.folder("media");
+                for (let path in mediaFiles) {
+                    const filename = path.replace("media/", "");
+                    mediaFolder.file(filename, mediaFiles[path]);
+                }
+
+                const zipArrayBuffer = await zip.generateAsync({type: "arraybuffer"});
+                showToast("Applying AES-256-GCM encryption...");
+                
+                const encryptedContainer = await encryptContainer(zipArrayBuffer, password);
+
+                showToast("Saving container to ZTL...");
+                const response = await fetch(`/api/chat/save-new?name=${encodeURIComponent(filename)}`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/octet-stream'
+                    },
+                    body: encryptedContainer
+                });
+
+                if (!response.ok) {
+                    const errText = await response.text();
+                    throw new Error(errText);
+                }
+
+                const resJson = await response.json();
+                
+                showToast("Generating secure share link...");
+                
+                const shareResponse = await fetch('/admin/share', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        path: resJson.path,
+                        mode: 'upload', // Edit / upload mode
+                        minutes: 1440,  // Max (24 hours)
+                        max_people: 2   // 1-on-1 (Host + Guest)
+                    })
+                });
+
+                if (!shareResponse.ok) {
+                    const errText = await shareResponse.text();
+                    throw new Error("Failed to generate share link: " + errText);
+                }
+
+                const shareJson = await shareResponse.json();
+                
+                const inviteUrl = window.location.origin + shareJson.url_path;
+                
+                // Show invite modal
+                const inviteModal = document.getElementById('inviteModal');
+                const inviteLinkInput = document.getElementById('inviteLinkInput');
+                inviteLinkInput.value = inviteUrl;
+                inviteModal.style.display = 'flex';
+                
+                showToast("Secure invite link generated!");
+            } catch (err) {
+                console.error(err);
+                showToast("Invite failed: " + err.message, true);
+            }
+        }
+
+
+        // --- Mode 2: Chat Viewer ---
+        function initViewerMode() {
+            const container = document.getElementById('mainContainer');
+            container.className = "container viewer-mode";
+            
+            container.innerHTML = `
+                <div class="chat-display-panel" style="width:100%;">
+                    <div class="chat-display-header">
+                        <div class="chat-info">
+                            <div class="chat-title-text" id="viewerChatTitle">Locked Chat Container</div>
+                            <div class="chat-meta-text" id="viewerChatMeta">Pending decryption key...</div>
+                        </div>
+                        <div class="chat-security-badge locked" id="viewerSecurityBadge">
+                            <i class="fa-solid fa-lock"></i> Encrypted
+                        </div>
+                    </div>
+                    
+                    <div class="messages-container" id="viewerMessagesContainer">
+                        <div style="margin: auto; text-align: center; color: var(--text-secondary); max-width: 300px; font-size: 0.9rem;">
+                            <i class="fa-solid fa-key" style="font-size: 2rem; color: var(--accent-cyan); margin-bottom: 0.75rem; text-shadow: 0 0 8px rgba(6,182,212,0.4);"></i>
+                            <p id="viewerMessageLoadingText">Fetching encrypted container. Please input password in modal to derive GCM keys.</p>
+                        </div>
+                    </div>
+
+                    <!-- Viewer Input Box (for live interactive chats) -->
+                    <div class="message-editor-box" id="viewerInputBar" style="display:none; margin: 0 1.5rem 1rem 1.5rem;">
+                        <div id="viewerAttachmentArea" style="display:none; margin-bottom: 0.5rem;"></div>
+                        <div style="display:flex; gap:0.5rem; align-items:center;">
+                            <select id="viewerActiveSender" class="form-input" style="padding:0.4rem; font-size:0.8rem; background:rgba(22,23,50,0.8); border:1px solid rgba(255,255,255,0.1); border-radius:4px; max-width:120px; color:white; height:38px;"></select>
+                            <button type="button" class="btn btn-secondary" id="viewerAttachBtn" title="Attach image or audio" style="height:38px;"><i class="fa-solid fa-paperclip"></i></button>
+                            <input type="file" id="viewerMediaFileInput" style="display:none;" accept="image/*,audio/*">
+                            <textarea id="viewerMsgText" class="chat-input-textarea" placeholder="Type a message to reply..."></textarea>
+                            <button class="btn btn-primary" id="viewerSendMessageBtn" style="padding: 0.65rem 1.2rem; height:38px;"><i class="fa-solid fa-paper-plane"></i> Send</button>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            // Display password modal
+            const modal = document.getElementById('passwordModal');
+            modal.style.display = 'flex';
+            
+            const submitBtn = document.getElementById('decryptSubmitBtn');
+            const passInput = document.getElementById('modalPasswordInput');
+
+            passInput.value = '';
+            passInput.focus();
+
+            // Handle submission
+            const attemptDecryption = async () => {
+                const password = passInput.value;
+                if (!password) return;
+                
+                submitBtn.disabled = true;
+                submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Deriving keys...';
+                
+                try {
+                    const response = await fetch(chatFileUrl).catch(async (e) => {
+                        await checkResilientTunnel();
+                        throw e;
+                    });
+                    
+                    if (!response.ok) {
+                        throw new Error(`Failed to load secure container (HTTP ${response.status})`);
+                    }
+                    
+                    const containerBuffer = await response.arrayBuffer();
+                    const decryptedZipBytes = await decryptContainer(containerBuffer, password);
+                    const zip = await JSZip.loadAsync(decryptedZipBytes);
+                    
+                    const manifestFile = zip.file("manifest.json");
+                    if (!manifestFile) {
+                        throw new Error("Invalid chat container structure: missing manifest.");
+                    }
+                    
+                    const manifestText = await manifestFile.async("string");
+                    const manifest = JSON.parse(manifestText);
+                    
+                    // Store decrypted state and password
+                    chatTitle = manifest.title || "Operation Stealth Chat";
+                    chatCreated = manifest.created || new Date().toISOString();
+                    senders = manifest.senders || ["Operator", "Agent"];
+                    messages = manifest.messages || [];
+                    
+                    savedPasswordInMemory = password;
+
+                    // Load media blobs
+                    revokeAllObjectUrls();
+                    mediaFiles = {};
+                    for (let msg of messages) {
+                        if (msg.type === 'image' || msg.type === 'audio') {
+                            const zipFile = zip.file(msg.content);
+                            if (zipFile) {
+                                const fileBlob = await zipFile.async("blob");
+                                mediaFiles[msg.content] = fileBlob;
+                            }
+                        }
+                    }
+
+                    // Render Viewer Content
+                    document.getElementById('viewerChatTitle').innerText = chatTitle;
+                    document.getElementById('viewerChatMeta').innerText = `Created: ${new Date(chatCreated).toLocaleString()} | ${messages.length} Messages`;
+                    
+                    const badge = document.getElementById('viewerSecurityBadge');
+                    badge.className = "chat-security-badge";
+                    badge.innerHTML = '<i class="fa-solid fa-lock-open"></i> Decrypted';
+
+                    // Populate Viewer speak-as dropdown
+                    const sel = document.getElementById('viewerActiveSender');
+                    sel.innerHTML = '';
+                    senders.forEach(s => {
+                        const opt = document.createElement('option');
+                        opt.value = s;
+                        opt.innerText = s;
+                        sel.appendChild(opt);
+                    });
+
+                    // Guess active identity
+                    const urlParams = new URLSearchParams(window.location.search);
+                    const isShared = window.location.pathname.startsWith('/s/') || urlParams.get('share_token');
+                    if (isShared && senders.length > 1) {
+                        sel.value = senders[1]; // guest speaks by default
+                    } else if (senders.length > 0) {
+                        sel.value = senders[0]; // host speaks
+                    }
+
+                    // Show the input bar
+                    document.getElementById('viewerInputBar').style.display = 'block';
+
+                    // Wire up Viewer send controls
+                    document.getElementById('viewerAttachBtn').addEventListener('click', () => {
+                        document.getElementById('viewerMediaFileInput').click();
+                    });
+                    document.getElementById('viewerMediaFileInput').addEventListener('change', handleViewerFileAttachment);
+                    document.getElementById('viewerSendMessageBtn').addEventListener('click', sendViewerMessage);
+                    document.getElementById('viewerMsgText').addEventListener('keypress', (e) => {
+                        if (e.key === 'Enter' && !e.shiftKey) {
+                            e.preventDefault();
+                            sendViewerMessage();
+                        }
+                    });
+
+                    // Set up initial modified time cache
+                    lastModifiedCache = await getFileLastModified();
+
+                    // Close modal
+                    modal.style.display = 'none';
+                    showToast("Container decrypted successfully!");
+
+                    // Render messages
+                    renderViewerMessages();
+                    
+                    // Start sync polling
+                    startPolling();
+                } catch (err) {
+                    console.error(err);
+                    submitBtn.disabled = false;
+                    submitBtn.innerHTML = '<i class="fa-solid fa-key"></i> Decrypt & Open Chat';
+                    passInput.select();
+                    showToast("Decryption failed: Incorrect password or corrupted payload.", true);
+                }
+            };
+
+            submitBtn.addEventListener('click', attemptDecryption);
+            passInput.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') attemptDecryption();
+            });
+
+            const tempPassword = sessionStorage.getItem('temp_chat_password');
+            if (tempPassword) {
+                passInput.value = tempPassword;
+                sessionStorage.removeItem('temp_chat_password');
+                attemptDecryption();
+            }
+        }
+
+        // Viewer file attachments
+        function handleViewerFileAttachment(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(evt) {
+                pendingAttachment = {
+                    name: `media/${Date.now()}_${file.name}`,
+                    type: file.type.startsWith('image/') ? 'image' : 'audio',
+                    data: evt.target.result // ArrayBuffer
+                };
+                
+                const previewArea = document.getElementById('viewerAttachmentArea');
+                previewArea.style.display = 'block';
+                
+                if (pendingAttachment.type === 'image') {
+                    const blob = new Blob([pendingAttachment.data], { type: file.type });
+                    const blobUrl = URL.createObjectURL(blob);
+                    previewArea.innerHTML = `
+                        <div class="attachment-preview">
+                            <img src="${blobUrl}" alt="Attachment">
+                            <span style="font-size:0.8rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:200px;">${file.name}</span>
+                            <i class="fa-solid fa-xmark remove-att" onclick="clearViewerAttachment()"></i>
+                        </div>
+                    `;
+                } else {
+                    previewArea.innerHTML = `
+                        <div class="attachment-preview">
+                            <i class="fa-solid fa-file-audio" style="font-size: 1.5rem; color: var(--accent-cyan);"></i>
+                            <span style="font-size:0.8rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:200px;">${file.name} (Audio)</span>
+                            <i class="fa-solid fa-xmark remove-att" onclick="clearViewerAttachment()"></i>
+                        </div>
+                    `;
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        window.clearViewerAttachment = function() {
+            pendingAttachment = null;
+            document.getElementById('viewerAttachmentArea').style.display = 'none';
+            document.getElementById('viewerMediaFileInput').value = '';
+        }
+
+        // Send message in viewer and sync back
+        async function sendViewerMessage() {
+            const textInput = document.getElementById('viewerMsgText');
+            const content = textInput.value.trim();
+            const sender = document.getElementById('viewerActiveSender').value;
+            
+            if (!content && !pendingAttachment) return;
+            
+            const message = {
+                id: `msg_${Date.now()}`,
+                sender: sender,
+                timestamp: new Date().toISOString()
+            };
+            
+            if (pendingAttachment) {
+                message.type = pendingAttachment.type;
+                message.content = pendingAttachment.name;
+                message.caption = content;
+                mediaFiles[pendingAttachment.name] = new Blob([pendingAttachment.data]);
+                clearViewerAttachment();
+            } else {
+                message.type = "text";
+                message.content = content;
+            }
+            
+            messages.push(message);
+            textInput.value = '';
+            
+            renderViewerMessages();
+            updateViewerMetaText();
+            await saveChatToServer();
+        }
+
+        function updateViewerMetaText() {
+            const header = document.getElementById('viewerChatMeta');
+            if (header) {
+                header.innerText = `Created: ${new Date(chatCreated).toLocaleString()} | ${messages.length} Messages`;
+            }
+        }
+
+        // Render decrypted messages in viewer mode
+        function renderViewerMessages() {
+            const container = document.getElementById('viewerMessagesContainer');
+            container.innerHTML = '';
+
+            if (messages.length === 0) {
+                container.innerHTML = `
+                    <div style="margin: auto; text-align: center; color: var(--text-secondary);">
+                        <p>No messages found inside this secure log.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            messages.forEach((msg) => {
+                const row = document.createElement('div');
+                const isOutgoing = msg.sender === senders[0];
+                row.className = `message-row ${isOutgoing ? 'outgoing' : 'incoming'}`;
+                
+                const initials = msg.sender.substring(0, 2).toUpperCase();
+                const color = getSenderColor(msg.sender);
+                
+                let mediaHtml = '';
+                if (msg.type === 'image') {
+                    const blob = mediaFiles[msg.content];
+                    const url = blob ? getOrCreateObjectUrl(msg.content, blob) : '';
+                    mediaHtml = `
+                        <div class="message-media">
+                            <img src="${url}" alt="Decrypted Image" onclick="openLightbox('${url}')">
+                        </div>
+                    `;
+                } else if (msg.type === 'audio') {
+                    const blob = mediaFiles[msg.content];
+                    const url = blob ? getOrCreateObjectUrl(msg.content, blob) : '';
+                    mediaHtml = renderAudioPlayerHtml(msg.id, url);
+                }
+
+                const contentHtml = msg.type === 'text' 
+                    ? `<div class="message-content">${escapeHtml(msg.content)}</div>`
+                    : (msg.caption ? `<div class="message-content">${escapeHtml(msg.caption)}</div>` : '');
+
+                row.innerHTML = `
+                    <div class="avatar" style="background: ${color.bg}; --avatar-glow: ${color.glow}">${initials}</div>
+                    <div class="message-bubble">
+                        <div class="message-sender">${msg.sender}</div>
+                        ${mediaHtml}
+                        ${contentHtml}
+                        <div class="message-timestamp">${new Date(msg.timestamp).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</div>
+                    </div>
+                `;
+                
+                container.appendChild(row);
+                if (msg.type === 'audio') {
+                    initAudioPlayerEvents(msg.id);
+                }
+            });
+
+            container.scrollTop = container.scrollHeight;
+        }
+
+        // --- Autosave and Polling System ---
+        async function getFileLastModified() {
+            try {
+                const res = await fetch(chatFileUrl, { method: 'HEAD' }).catch(async (e) => {
+                    await checkResilientTunnel();
+                    throw e;
+                });
+                return res.headers.get('Last-Modified') || res.headers.get('ETag');
+            } catch (e) {
+                return null;
+            }
+        }
+
+        async function pollForUpdates() {
+            if (!isViewerMode || !chatFileUrl || !savedPasswordInMemory) return;
+            
+            const currentMod = await getFileLastModified();
+            if (currentMod && currentMod !== lastModifiedCache) {
+                lastModifiedCache = currentMod;
+                await downloadAndUpdateChat();
+            }
+        }
+
+        async function downloadAndUpdateChat() {
+            try {
+                const response = await fetch(chatFileUrl);
+                if (!response.ok) return;
+                
+                const containerBuffer = await response.arrayBuffer();
+                const decryptedZipBytes = await decryptContainer(containerBuffer, savedPasswordInMemory);
+                const zip = await JSZip.loadAsync(decryptedZipBytes);
+                
+                const manifestFile = zip.file("manifest.json");
+                if (!manifestFile) return;
+                
+                const manifestText = await manifestFile.async("string");
+                const manifest = JSON.parse(manifestText);
+                
+                const oldMessagesLen = messages.length;
+                messages = manifest.messages || [];
+                
+                // Fetch any new media items
+                for (let msg of messages) {
+                    if (msg.type === 'image' || msg.type === 'audio') {
+                        if (!mediaFiles[msg.content]) {
+                            const zipFile = zip.file(msg.content);
+                            if (zipFile) {
+                                const fileBlob = await zipFile.async("blob");
+                                mediaFiles[msg.content] = fileBlob;
+                            }
+                        }
+                    }
+                }
+                
+                renderViewerMessages();
+                updateViewerMetaText();
+                if (messages.length > oldMessagesLen) {
+                    showToast("Conversation updated!");
+                }
+            } catch (e) {
+                console.error("Failed to sync new updates: ", e);
+            }
+        }
+
+        async function saveChatToServer() {
+            if (!savedPasswordInMemory) return;
+            
+            try {
+                const zip = new JSZip();
+                
+                const manifest = {
+                    created: chatCreated,
+                    title: chatTitle,
+                    senders: senders,
+                    messages: messages.map(m => ({
+                        id: m.id,
+                        sender: m.sender,
+                        type: m.type,
+                        content: m.content,
+                        caption: m.caption,
+                        timestamp: m.timestamp
+                    }))
+                };
+                zip.file("manifest.json", JSON.stringify(manifest, null, 2));
+
+                const mediaFolder = zip.folder("media");
+                for (let path in mediaFiles) {
+                    const filename = path.replace("media/", "");
+                    mediaFolder.file(filename, mediaFiles[path]);
+                }
+
+                const zipArrayBuffer = await zip.generateAsync({type: "arraybuffer"});
+                const encryptedContainer = await encryptContainer(zipArrayBuffer, savedPasswordInMemory);
+                
+                // Build exact sync upload URL
+                let saveUrl = "";
+                const urlParams = new URLSearchParams(window.location.search);
+                const filePath = urlParams.get('file');
+                const shareToken = urlParams.get('share_token');
+                const isSharedFilePage = window.location.pathname.startsWith('/s/');
+
+                if (shareToken) {
+                    const pParam = urlParams.get('p') || '';
+                    saveUrl = `/s/${shareToken}/save?p=${encodeURIComponent(pParam)}`;
+                } else if (isSharedFilePage) {
+                    const token = window.location.pathname.split('/')[2];
+                    const pParam = urlParams.get('p') || '';
+                    saveUrl = `/s/${token}/save?p=${encodeURIComponent(pParam)}`;
+                } else if (filePath) {
+                    saveUrl = `/api/chat/save?p=${encodeURIComponent(filePath)}`;
+                } else {
+                    return; // Local file created but not yet on server
+                }
+
+                const res = await fetch(saveUrl, {
+                    method: 'POST',
+                    body: encryptedContainer
+                });
+                
+                if (!res.ok) {
+                    throw new Error(`Server returned HTTP ${res.status}`);
+                }
+                
+                // Update local time cache to prevent double-polling
+                lastModifiedCache = await getFileLastModified();
+            } catch (err) {
+                console.error("Autosave failed: ", err);
+                showToast("Failed to sync chat to server: " + err.message, true);
+            }
+        }
+    </script>
+</body>
+</html>

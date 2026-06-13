@@ -95,6 +95,84 @@
             box-shadow: var(--shadow-xl);
             background: var(--card-background);
         }
+
+        .nav-controls {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            background: rgba(0, 0, 0, 0.25);
+            padding: 0.25rem 0.5rem;
+            border-radius: 0.75rem;
+            border: 1px solid var(--border-color);
+        }
+
+        .nav-btn {
+            background: transparent;
+            border: none;
+            color: var(--text-secondary);
+            font-size: 0.95rem;
+            cursor: pointer;
+            padding: 0.4rem 0.6rem;
+            border-radius: 0.5rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s ease;
+            text-decoration: none;
+        }
+
+        .nav-btn:hover {
+            color: var(--text-primary);
+            background: rgba(255, 255, 255, 0.08);
+        }
+
+        .quick-presets {
+            display: flex;
+            flex-direction: column;
+            gap: 0.65rem;
+            margin-bottom: 1rem;
+        }
+
+        .preset-btn {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            padding: 0.65rem 1rem;
+            border-radius: 0.75rem;
+            border: 1px solid var(--border-color);
+            background: rgba(255, 255, 255, 0.02);
+            color: var(--text-primary);
+            cursor: pointer;
+            text-align: left;
+            transition: all 0.2s ease;
+            width: 100%;
+        }
+
+        .preset-btn:hover {
+            background: rgba(109, 40, 217, 0.1);
+            border-color: var(--primary-light);
+            transform: translateY(-1px);
+        }
+
+        .public-preset i { color: var(--success-color); }
+        .private-preset i { color: var(--warning-color); }
+        .expiring-preset i { color: var(--error-color); }
+
+        .preset-text {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .preset-title {
+            font-weight: 600;
+            font-size: 0.85rem;
+        }
+
+        .preset-desc {
+            font-size: 0.7rem;
+            color: var(--text-secondary);
+            margin-top: 0.1rem;
+        }
         
         .navbar-brand {
             display: flex;
@@ -150,6 +228,13 @@
             padding: 0.75rem 1rem;
             border-radius: 0.75rem;
             position: relative;
+        }
+
+        .btn-logout {
+            background: transparent;
+            border: none;
+            cursor: pointer;
+            font-family: inherit;
         }
         
         .navbar-link:hover {
@@ -254,21 +339,40 @@
 
         /* Responsive Design */
         @media (max-width: 768px) {
-            .navbar {
+            .container {
                 padding: 1rem;
+            }
+
+            .navbar {
+                padding: 0.75rem 1rem;
+                flex-wrap: wrap;
+                gap: 0.75rem;
+                justify-content: space-between;
+            }
+            
+            .navbar-brand {
+                order: 1;
+            }
+
+            .navbar-links {
+                order: 2;
+                gap: 0.5rem;
+            }
+            
+            .navbar-link {
+                padding: 0.4rem 0.6rem;
+                font-size: 0.875rem;
+            }
+
+            .nav-controls {
+                order: 3;
+                width: 100%;
+                justify-content: center;
+                margin-top: 0.25rem;
             }
             
             .navbar-title {
                 font-size: 1.25rem;
-            }
-            
-            .navbar-links {
-                gap: 1rem;
-            }
-            
-            .navbar-link {
-                padding: 0.5rem 0.75rem;
-                font-size: 0.9375rem;
             }
             
             .header {
@@ -301,8 +405,13 @@
         }
 
         @media (max-width: 480px) {
+            .container {
+                padding: 0.75rem;
+            }
+
             .navbar {
-                padding: 0.875rem;
+                padding: 0.5rem 0.75rem;
+                gap: 0.5rem;
             }
             
             .navbar-logo {
@@ -316,12 +425,12 @@
             }
             
             .navbar-links {
-                gap: 0.75rem;
+                gap: 0.25rem;
             }
             
             .navbar-link {
-                padding: 0.375rem 0.625rem;
-                font-size: 0.875rem;
+                padding: 0.3rem 0.5rem;
+                font-size: 0.8rem;
             }
             
             .header {
@@ -367,10 +476,297 @@
             flex-direction: column; 
             gap: 1.5rem; 
             position: relative; 
-            overflow: hidden; 
+            overflow: visible; 
             min-height: 240px;
             box-shadow: var(--shadow-md);
         }
+
+        .share-menu {
+            position: absolute;
+            top: 0.85rem;
+            right: 0.85rem;
+            z-index: 4;
+        }
+
+        .share-menu-trigger {
+            width: 2.25rem;
+            height: 2.25rem;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border: 1px solid var(--border-color);
+            border-radius: 999px;
+            background: var(--card-background);
+            color: var(--text-secondary);
+            cursor: pointer;
+            box-shadow: var(--shadow-sm);
+            transition: all 0.2s ease;
+        }
+
+        .share-menu-trigger svg {
+            width: 1.25rem;
+            height: 1.25rem;
+        }
+
+        .share-menu-trigger:hover {
+            background: var(--primary-color);
+            color: white;
+            transform: translateY(-1px);
+        }
+
+        /* Share Panel — fixed bottom sheet (escapes card overflow) */
+        .share-sheet-backdrop {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.6);
+            z-index: 9000;
+            backdrop-filter: blur(3px);
+        }
+        .share-sheet-backdrop.open { display: block; }
+
+        .share-sheet {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            z-index: 9001;
+            background: var(--card-background);
+            border-top: 1px solid var(--border-color-light);
+            border-radius: 1.5rem 1.5rem 0 0;
+            padding: 1.25rem 1.25rem 2rem;
+            max-width: 520px;
+            margin: 0 auto;
+            transform: translateY(100%);
+            transition: transform 0.3s cubic-bezier(0.34,1.56,0.64,1);
+            max-height: 90vh;
+            overflow-y: auto;
+        }
+        .share-sheet.open {
+            transform: translateY(0);
+        }
+        .share-sheet-handle {
+            width: 40px;
+            height: 4px;
+            background: var(--border-color);
+            border-radius: 99px;
+            margin: 0 auto 1.25rem;
+        }
+
+        .share-panel-title {
+            font-weight: 700;
+            font-size: 0.9375rem;
+            margin-bottom: 0.75rem;
+            color: var(--text-primary);
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+        }
+
+        .share-section-label {
+            font-size: 0.75rem;
+            font-weight: 600;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 0.4rem;
+            margin-top: 0.6rem;
+        }
+
+        .mode-chips {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 0.35rem;
+        }
+
+        .mode-chip {
+            padding: 0.4rem 0;
+            border-radius: 0.5rem;
+            border: 1px solid var(--border-color);
+            background: transparent;
+            color: var(--text-secondary);
+            font-size: 0.8rem;
+            font-weight: 600;
+            cursor: pointer;
+            text-align: center;
+            transition: all 0.18s;
+        }
+
+        .mode-chip:hover { border-color: var(--primary-color); color: var(--primary-color); }
+        .mode-chip.selected {
+            background: linear-gradient(135deg, var(--gradient-start), var(--gradient-end));
+            border-color: transparent;
+            color: #fff;
+        }
+
+        .timer-chips {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.3rem;
+        }
+
+        .timer-chip {
+            padding: 0.3rem 0.6rem;
+            border-radius: 0.5rem;
+            border: 1px solid var(--border-color);
+            background: transparent;
+            color: var(--text-secondary);
+            font-size: 0.8rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.18s;
+        }
+
+        .timer-chip:hover { border-color: var(--primary-color); color: var(--primary-color); }
+        .timer-chip.selected {
+            background: linear-gradient(135deg, var(--gradient-start), var(--gradient-end));
+            border-color: transparent;
+            color: #fff;
+        }
+
+        .custom-minutes {
+            width: 100%;
+            margin-top: 0.4rem;
+            padding: 0.4rem 0.6rem;
+            border-radius: 0.5rem;
+            border: 1px solid var(--border-color);
+            background: var(--background-color);
+            color: var(--text-primary);
+            font-size: 0.85rem;
+            display: none;
+        }
+
+        .custom-minutes.visible { display: block; }
+
+        .people-input {
+            width: 100%;
+            padding: 0.4rem 0.6rem;
+            border-radius: 0.5rem;
+            border: 1px solid var(--border-color);
+            background: var(--background-color);
+            color: var(--text-primary);
+            font-size: 0.85rem;
+        }
+
+        .generate-btn {
+            width: 100%;
+            margin-top: 0.75rem;
+            padding: 0.65rem;
+            border-radius: 0.75rem;
+            border: none;
+            background: linear-gradient(135deg, var(--gradient-start), var(--gradient-end));
+            color: white;
+            font-weight: 700;
+            font-size: 0.9rem;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.4rem;
+        }
+
+        .generate-btn:hover { transform: translateY(-2px); box-shadow: 0 8px 16px rgba(109,40,217,.4); }
+        .generate-btn:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+
+        /* New Folder modal */
+        .modal-overlay {
+            position: fixed; inset: 0;
+            background: rgba(0,0,0,.7);
+            z-index: 999;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            backdrop-filter: blur(4px);
+        }
+        .modal-overlay.open { display: flex; }
+        .modal-box {
+            background: var(--card-background);
+            border: 1px solid var(--border-color-light);
+            border-radius: 1.25rem;
+            padding: 2rem;
+            width: 100%;
+            max-width: 400px;
+            box-shadow: var(--shadow-xl);
+        }
+        .modal-title { font-size: 1.25rem; font-weight: 700; margin-bottom: 1rem; }
+        .modal-input {
+            width: 100%;
+            padding: 0.75rem 1rem;
+            border-radius: 0.75rem;
+            border: 1px solid var(--border-color);
+            background: var(--background-color);
+            color: var(--text-primary);
+            font-size: 1rem;
+            margin-bottom: 1rem;
+        }
+        .modal-actions { display: flex; gap: 0.75rem; justify-content: flex-end; }
+        .modal-btn {
+            padding: 0.625rem 1.25rem;
+            border-radius: 0.75rem;
+            font-weight: 600;
+            cursor: pointer;
+            border: none;
+            font-size: 0.9375rem;
+            transition: all 0.2s;
+        }
+        .modal-btn.primary {
+            background: linear-gradient(135deg,var(--gradient-start),var(--gradient-end));
+            color: #fff;
+        }
+        .modal-btn.primary:hover { transform: translateY(-1px); box-shadow: 0 6px 12px rgba(109,40,217,.4); }
+        .modal-btn.cancel { background: var(--background-color); color: var(--text-secondary); border: 1px solid var(--border-color); }
+
+        /* Generated link modal */
+        .link-result-overlay {
+            position: fixed; inset: 0;
+            background: rgba(0,0,0,.7);
+            z-index: 1000;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            backdrop-filter: blur(4px);
+        }
+        .link-result-overlay.open { display: flex; }
+        .link-result-box {
+            background: var(--card-background);
+            border: 1px solid var(--border-color-light);
+            border-radius: 1.25rem;
+            padding: 2rem;
+            width: 100%;
+            max-width: 500px;
+            box-shadow: var(--shadow-xl);
+        }
+        .link-result-header { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 1.25rem; }
+        .link-result-title { font-size: 1.125rem; font-weight: 700; flex: 1; }
+        .link-close-btn { background: none; border: none; color: var(--text-secondary); cursor: pointer; font-size: 1.25rem; }
+        .link-url-row { display: flex; gap: 0.5rem; margin-bottom: 0.75rem; }
+        .link-url-input {
+            flex: 1; padding: 0.625rem 0.875rem;
+            border-radius: 0.75rem;
+            border: 1px solid var(--border-color);
+            background: var(--background-color);
+            color: var(--text-primary);
+            font-size: 0.875rem;
+            font-family: monospace;
+        }
+        .link-copy-btn {
+            padding: 0.625rem 1rem;
+            border-radius: 0.75rem;
+            background: linear-gradient(135deg,var(--gradient-start),var(--gradient-end));
+            color: #fff;
+            border: none;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            white-space: nowrap;
+        }
+        .link-copy-btn:hover { transform: translateY(-1px); }
+        .link-meta { font-size: 0.8125rem; color: var(--text-secondary); }
+        .link-meta span { color: var(--warn-color, #f59e0b); font-weight: 600; }
+        .link-admin-row { margin-top: 0.75rem; }
+        .link-admin-link { font-size: 0.8125rem; color: var(--primary-color); text-decoration: none; }
+        .link-admin-link:hover { text-decoration: underline; }
 
         .card::before { 
             content: ''; 
@@ -443,7 +839,7 @@
             line-height: 1.4;
         }
 
-        a.card-title:hover { 
+        .card:hover .card-title { 
             color: var(--primary-color);
             text-shadow: 0 1px 2px rgba(124, 58, 237, 0.25);
             transform: translateX(4px);
@@ -611,7 +1007,7 @@
         .file-type-badge {
             position: absolute;
             top: 0.75rem;
-            right: 0.75rem;
+            right: 3.5rem;
             padding: 0.375rem 0.75rem;
             border-radius: 0.5rem;
             font-size: 0.75rem;
@@ -1551,6 +1947,91 @@
     </style>
 </head>
 <body>
+
+    <!-- Share Bottom Sheet -->
+    <div class="share-sheet-backdrop" id="shareBackdrop"></div>
+    <div class="share-sheet" id="shareSheet">
+        <div class="share-sheet-handle"></div>
+        <div class="share-panel-title">&#128279; Generate Share Link</div>
+        <div id="shareSheetFileName" style="font-size:0.8rem;color:var(--text-secondary);margin-bottom:0.75rem;margin-top:-0.5rem"></div>
+        
+        <div class="share-section-label">Quick Presets</div>
+        <div class="quick-presets">
+            <button type="button" class="preset-btn public-preset" id="presetPublic">
+                <i class="fas fa-globe"></i>
+                <div class="preset-text">
+                    <div class="preset-title">Public Link</div>
+                    <div class="preset-desc">Expires: 24h | Limit: 100 people | Downloadable</div>
+                </div>
+            </button>
+            <button type="button" class="preset-btn private-preset" id="presetPrivate">
+                <i class="fas fa-lock"></i>
+                <div class="preset-text">
+                    <div class="preset-title">Private Link</div>
+                    <div class="preset-desc">Expires: 1h | Limit: 1 person | View Only</div>
+                </div>
+            </button>
+            <button type="button" class="preset-btn expiring-preset" id="presetExpiring">
+                <i class="fas fa-history"></i>
+                <div class="preset-text">
+                    <div class="preset-title">Expiring Link</div>
+                    <div class="preset-desc">Expires: 15m | Limit: 2 people | View Only</div>
+                </div>
+            </button>
+        </div>
+
+        <div style="height: 1px; background: var(--border-color); margin: 1.25rem 0;"></div>
+        <div style="font-size: 0.8rem; color: var(--text-secondary); font-weight: 600; margin-bottom: 0.75rem;">Or Customize Access Options:</div>
+
+        <div class="share-section-label">Access Mode</div>
+        <div class="mode-chips">
+            <button type="button" class="mode-chip selected" data-mode="download">&#11015; Download</button>
+            <button type="button" class="mode-chip" data-mode="view">&#128065; View</button>
+            <button type="button" class="mode-chip" data-mode="edit">&#9999; Edit</button>
+            <button type="button" class="mode-chip" data-mode="admin">&#128273; Admin</button>
+        </div>
+        <div class="share-section-label">Expires In</div>
+        <div class="timer-chips">
+            <button type="button" class="timer-chip" data-minutes="15">15m</button>
+            <button type="button" class="timer-chip" data-minutes="30">30m</button>
+            <button type="button" class="timer-chip selected" data-minutes="60">1h</button>
+            <button type="button" class="timer-chip" data-minutes="360">6h</button>
+            <button type="button" class="timer-chip" data-minutes="custom">Custom</button>
+        </div>
+        <input type="number" class="custom-minutes" id="shareCustomMinutes" placeholder="Minutes (1-1440)" min="1" max="1440">
+        <div class="share-section-label">Max People</div>
+        <input type="number" class="people-input" id="shareMaxPeople" value="2" min="1" max="1000">
+        <button type="button" class="generate-btn" id="shareGenerateBtn">&#128279; Generate &amp; Copy Link</button>
+    </div>
+
+    <!-- New Folder Modal -->
+    <div class="modal-overlay" id="newFolderModal">
+        <div class="modal-box">
+            <div class="modal-title">&#128193; Create New Folder</div>
+            <input type="text" id="newFolderName" class="modal-input" placeholder="Folder name..." autocomplete="off">
+            <div class="modal-actions">
+                <button class="modal-btn cancel" onclick="closeNewFolderModal()">Cancel</button>
+                <button class="modal-btn primary" onclick="createFolder()">Create</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Generated Link Result Modal -->
+    <div class="link-result-overlay" id="linkResultModal">
+        <div class="link-result-box">
+            <div class="link-result-header">
+                <span style="font-size:1.25rem">&#128279;</span>
+                <span class="link-result-title">Share Link Ready</span>
+                <button class="link-close-btn" onclick="closeLinkModal()">&times;</button>
+            </div>
+            <div class="link-url-row">
+                <input type="text" id="linkResultUrl" class="link-url-input" readonly>
+                <button class="link-copy-btn" onclick="copyLinkResult()">Copy</button>
+            </div>
+            <div class="link-meta" id="linkResultMeta"></div>
+            <div class="link-admin-row"><a href="#" id="linkResultAdmin" class="link-admin-link" target="_blank">View visitor log &#8594;</a></div>
+        </div>
+    </div>
     <div class="sparkles">
         <div class="sparkle"></div>
         <div class="sparkle"></div>
@@ -1569,31 +2050,53 @@
     <div class="upload-progress" id="uploadProgress">
         <div class="upload-progress-bar" id="uploadProgressBar"></div>
     </div>
+    
+    <!-- Upload Status Toast -->
     <div class="upload-status" id="uploadStatus">
         <svg class="upload-status-icon" viewBox="0 0 24 24">
-            <path fill="currentColor" d="M12,4V2A10,10 0 0,0 2,12H4A8,8 0 0,1 12,4Z"/>
+            <path fill="var(--primary-color)" d="M12,4V2A10,10 0 0,0 2,12H4A8,8 0 0,1 12,4Z"/>
         </svg>
-        <span id="uploadStatusText">Uploading files...</span>
+        <span id="uploadStatusText">Uploading...</span>
     </div>
-    
-    <!-- Navigation Bar -->
-    <nav class="navbar">
-        <a href="/" class="navbar-brand">
-            <svg class="navbar-logo" viewBox="0 0 24 24">
-                <path fill="currentColor" d="M20,18H4V8H20M20,6H12L10,4H4C2.89,4 2,4.89 2,6V18A2,2 0 0,0 4,20H20A2,2 0 0,0 22,18V8C22,6.89 21.1,6 20,6Z"/>
-            </svg>
-            <span class="navbar-title">Z Stealth</span>
-        </a>
-        <div class="navbar-links">
-            <a href="/" class="navbar-link active">Files</a>
-        </div>
-    </nav>
-    
+
+    <!-- Main Container -->
     <div class="container">
+        <!-- Modern Navbar -->
+        <nav class="navbar">
+            <a href="/?p=/" class="navbar-brand">
+                <svg class="navbar-logo" viewBox="0 0 24 24">
+                    <path fill="currentColor" d="M12,11.5A2.5,2.5 0 0,1 9.5,9A2.5,2.5 0 0,1 12,6.5A2.5,2.5 0 0,1 14.5,9A2.5,2.5 0 0,1 12,11.5M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M12,4A8,8 0 0,1 20,12A8,8 0 0,1 12,20A8,8 0 0,1 4,12A8,8 0 0,1 12,4Z"/>
+                </svg>
+                <span class="navbar-title">Z Stealth</span>
+            </a>
+            
+            <!-- Navbar Middle Section: Back, Forward, Home Controls -->
+            <div class="nav-controls">
+                <button id="navBack" class="nav-btn" title="Go Back">
+                    <svg viewBox="0 0 24 24" style="width:18px;height:18px;"><path fill="currentColor" d="M15.41,16.58L10.83,12L15.41,7.41L14,6L8,12L14,18L15.41,16.58Z"/></svg>
+                </button>
+                <button id="navForward" class="nav-btn" title="Go Forward">
+                    <svg viewBox="0 0 24 24" style="width:18px;height:18px;"><path fill="currentColor" d="M8.59,16.58L13.17,12L8.59,7.41L10,6L16,12L10,18L8.59,16.58Z"/></svg>
+                </button>
+                <a href="/?p=/" class="nav-btn" title="Home Folder">
+                    <svg viewBox="0 0 24 24" style="width:18px;height:18px;"><path fill="currentColor" d="M10,20V14H14V20H19V12H22L12,3L2,12H5V20H10Z"/></svg>
+                </a>
+            </div>
+
+            <!-- Navbar Right Section: Navigation Links & Logout -->
+            <div class="navbar-links">
+                <a href="/call/new" class="navbar-link" target="_blank" title="Start a secure audio/video call"><i class="fas fa-phone"></i> New Call</a>
+                <a href="/chat/viewer" class="navbar-link" title="Secure Encrypted Chat"><i class="fas fa-comment-dots"></i> Secure Chat</a>
+                <a href="/?p=/" class="navbar-link active">Files</a>
+                <a href="/admin/shares" class="navbar-link">Shares</a>
+                <button onclick="logout()" class="navbar-link btn-logout">Logout</button>
+            </div>
+        </nav>
+
         <header class="header">
             <div class="header-content">
-                <svg class="logo" viewBox="0 0 24 24">
-                    <path fill="var(--primary-color)" d="M20,18H4V8H20M20,6H12L10,4H4C2.89,4 2,4.89 2,6V18A2,2 0 0,0 4,20H20A2,2 0 0,0 22,18V8C22,6.89 21.1,6 20,6Z"/>
+                <svg class="logo" viewBox="0 0 24 24" style="fill:var(--primary-color);padding:10px;border-radius:12px;background:rgba(255,255,255,0.1);box-shadow:var(--shadow-md);">
+                    <path fill="currentColor" d="M20,18H4V8H20M20,6H12L10,4H4C2.89,4 2,4.89 2,6V18A2,2 0 0,0 4,20H20A2,2 0 0,0 22,18V8C22,6.89 21.1,6 20,6Z"/>
                 </svg>
                 <div>
                     <h1 class="title">Z Stealth</h1>
@@ -1702,7 +2205,315 @@
             }, 3000);
         }
 
-        uploadForm.addEventListener('submit', async function(e) {
+        function copyText(text) {
+            if (navigator.clipboard && window.isSecureContext) {
+                return navigator.clipboard.writeText(text);
+            }
+            const input = document.createElement('input');
+            input.value = text;
+            document.body.appendChild(input);
+            input.select();
+            document.execCommand('copy');
+            document.body.removeChild(input);
+            return Promise.resolve();
+        }
+
+        function showShareLink(url) {
+            const existing = document.querySelector('.share-link-toast');
+            if (existing) existing.remove();
+
+            const toast = document.createElement('div');
+            toast.className = 'toast toast-success share-link-toast';
+            toast.innerHTML = '<div style="font-weight:700;margin-bottom:0.35rem">Secure link ready</div>' +
+                '<input readonly value="' + url.replace(/"/g, '&quot;') + '" style="width:100%;min-width:260px;padding:0.45rem;border-radius:0.5rem;border:1px solid rgba(255,255,255,0.25);background:rgba(15,23,42,0.6);color:white">';
+            document.body.appendChild(toast);
+            toast.querySelector('input').select();
+            setTimeout(function() {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateX(100%) translateY(1rem)';
+                setTimeout(function() { toast.remove(); }, 300);
+            }, 9000);
+        }
+
+        function showShareDetails(url, expiresAt, adminUrl) {
+            const existing = document.querySelector('.share-link-toast');
+            if (existing) existing.remove();
+
+            const toast = document.createElement('div');
+            toast.className = 'toast toast-success share-link-toast';
+            toast.innerHTML =
+                '<div style="font-weight:700;margin-bottom:0.35rem">Secure link ready</div>' +
+                '<div style="font-size:0.9rem;margin-bottom:0.5rem">Expires: ' + expiresAt + '</div>' +
+                '<input readonly value="' + url.replace(/"/g, '&quot;') + '" style="width:100%;min-width:260px;padding:0.45rem;border-radius:0.5rem;border:1px solid rgba(255,255,255,0.25);background:rgba(15,23,42,0.6);color:white;margin-bottom:0.5rem">' +
+                '<input readonly value="' + adminUrl.replace(/"/g, '&quot;') + '" style="width:100%;min-width:260px;padding:0.45rem;border-radius:0.5rem;border:1px solid rgba(255,255,255,0.25);background:rgba(15,23,42,0.6);color:white">';
+            document.body.appendChild(toast);
+            setTimeout(function() {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateX(100%) translateY(1rem)';
+                setTimeout(function() { toast.remove(); }, 300);
+            }, 12000);
+        }
+
+        // (old share-action handlers removed — handled by new panel JS above)
+
+        // New folder
+        const newFolderBtn = document.getElementById('newFolderBtn');
+        const newFolderModal = document.getElementById('newFolderModal');
+        const newFolderName = document.getElementById('newFolderName');
+
+        function openNewFolderModal() {
+            newFolderModal.classList.add('open');
+            newFolderName.value = '';
+            setTimeout(() => newFolderName.focus(), 50);
+        }
+        function closeNewFolderModal() { newFolderModal.classList.remove('open'); }
+        window.closeNewFolderModal = closeNewFolderModal;
+
+        if (newFolderBtn) newFolderBtn.addEventListener('click', openNewFolderModal);
+
+        if (newFolderName) {
+            newFolderName.addEventListener('keydown', e => { if (e.key === 'Enter') createFolder(); });
+        }
+
+        window.createFolder = async function() {
+            const name = newFolderName.value.trim();
+            if (!name) { showToast('Enter a folder name', 'error'); return; }
+            const currentPath = decodeURIComponent('{{path}}');
+            try {
+                const r = await fetch('/mkdir', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ path: currentPath, name })
+                });
+                if (r.ok) {
+                    showToast('Folder created!', 'success');
+                    closeNewFolderModal();
+                    setTimeout(() => location.reload(), 600);
+                } else {
+                    const t = await r.text();
+                    showToast(t || 'Failed to create folder', 'error');
+                }
+            } catch(e) { showToast('Error: ' + e.message, 'error'); }
+        };
+
+        // Link result modal
+        function closeLinkModal() { document.getElementById('linkResultModal').classList.remove('open'); }
+        window.closeLinkModal = closeLinkModal;
+
+        window.copyLinkResult = function() {
+            const input = document.getElementById('linkResultUrl');
+            if (navigator.clipboard) {
+                navigator.clipboard.writeText(input.value).then(() => showToast('Copied!', 'success'));
+            } else {
+                input.select(); document.execCommand('copy');
+                showToast('Copied!', 'success');
+            }
+        };
+
+        function showLinkModal(url, meta, adminUrl) {
+            document.getElementById('linkResultUrl').value = url;
+            document.getElementById('linkResultMeta').innerHTML = meta;
+            const adminLink = document.getElementById('linkResultAdmin');
+            adminLink.href = adminUrl;
+            document.getElementById('linkResultModal').classList.add('open');
+        }
+
+        // Share Bottom Sheet JS
+        var _activeSharePath = '';
+        var _activeShareName = '';
+        var shareSheet = document.getElementById('shareSheet');
+        var shareBackdrop = document.getElementById('shareBackdrop');
+        var shareGenerateBtn = document.getElementById('shareGenerateBtn');
+        var shareCustomMinutes = document.getElementById('shareCustomMinutes');
+        var shareMaxPeople = document.getElementById('shareMaxPeople');
+
+        function openShareSheet(path, name) {
+            _activeSharePath = path;
+            _activeShareName = name;
+            var nameEl = document.getElementById('shareSheetFileName');
+            if (nameEl) nameEl.textContent = name;
+            // Reset to defaults
+            if (shareSheet) {
+                shareSheet.querySelectorAll('.mode-chip').forEach(function(c) { c.classList.remove('selected'); });
+                var defMode = shareSheet.querySelector('.mode-chip[data-mode="download"]');
+                if (defMode) defMode.classList.add('selected');
+                shareSheet.querySelectorAll('.timer-chip').forEach(function(c) { c.classList.remove('selected'); });
+                var defTimer = shareSheet.querySelector('.timer-chip[data-minutes="60"]');
+                if (defTimer) defTimer.classList.add('selected');
+            }
+            if (shareCustomMinutes) { shareCustomMinutes.classList.remove('visible'); shareCustomMinutes.value = ''; }
+            if (shareMaxPeople) shareMaxPeople.value = '2';
+            if (shareBackdrop) shareBackdrop.classList.add('open');
+            if (shareSheet) shareSheet.classList.add('open');
+        }
+
+        function closeShareSheet() {
+            if (shareSheet) shareSheet.classList.remove('open');
+            if (shareBackdrop) shareBackdrop.classList.remove('open');
+        }
+
+        if (shareBackdrop) shareBackdrop.addEventListener('click', closeShareSheet);
+
+        if (shareSheet) {
+            shareSheet.addEventListener('click', function(e) {
+                var chip = e.target.closest('.mode-chip');
+                if (chip) {
+                    shareSheet.querySelectorAll('.mode-chip').forEach(function(c) { c.classList.remove('selected'); });
+                    chip.classList.add('selected');
+                    return;
+                }
+                var tChip = e.target.closest('.timer-chip');
+                if (tChip) {
+                    shareSheet.querySelectorAll('.timer-chip').forEach(function(c) { c.classList.remove('selected'); });
+                    tChip.classList.add('selected');
+                    if (tChip.dataset.minutes === 'custom') {
+                        if (shareCustomMinutes) { shareCustomMinutes.classList.add('visible'); shareCustomMinutes.focus(); }
+                    } else {
+                        if (shareCustomMinutes) shareCustomMinutes.classList.remove('visible');
+                    }
+                }
+            });
+        }
+
+        if (shareGenerateBtn) {
+            shareGenerateBtn.addEventListener('click', function() { doGenerateShareLink(); });
+        }
+
+        async function doGeneratePresetLink(mode, minutes, maxPeople) {
+            var path = _activeSharePath;
+            try {
+                showToast('Generating share link...', 'info');
+                var response = await fetch('/admin/share', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ path: path, mode: mode, minutes: minutes, max_people: maxPeople })
+                });
+                var ct = response.headers.get('content-type') || '';
+                if (response.redirected || ct.includes('text/html')) throw new Error('Session expired');
+                if (!response.ok) throw new Error((await response.text()) || 'Request failed');
+                var data = await response.json();
+                var baseUrl = window.location.origin;
+                try {
+                    var tuRes = await fetch('/api/tunnel-url', { credentials: 'same-origin' });
+                    if (tuRes.ok) { var tuData = await tuRes.json(); if (tuData.url && tuData.url.startsWith('http')) baseUrl = tuData.url.replace(/\/$/, ''); }
+                } catch(_) {}
+                var fullUrl = baseUrl + data.url_path;
+                var adminUrl = window.location.origin + data.admin_url;
+                if (navigator.clipboard) await navigator.clipboard.writeText(fullUrl).catch(function() {});
+                var meta = 'Mode: <strong>' + mode + '</strong> | Expires: <span>' + data.expires_at + '</span> | Max: <strong>' + data.max_people + ' people</strong>';
+                closeShareSheet();
+                showLinkModal(fullUrl, meta, adminUrl);
+                showToast('Link generated & copied!', 'success');
+            } catch (err) {
+                showToast('Error: ' + err.message, 'error');
+            }
+        }
+
+        async function doGenerateShareLink() {
+            var path = _activeSharePath;
+            var modeChip = shareSheet ? shareSheet.querySelector('.mode-chip.selected') : null;
+            var mode = modeChip ? modeChip.dataset.mode : 'download';
+            var timerChip = shareSheet ? shareSheet.querySelector('.timer-chip.selected') : null;
+            var minutes = 60;
+            if (timerChip) {
+                if (timerChip.dataset.minutes === 'custom') {
+                    var cv = parseInt(shareCustomMinutes ? shareCustomMinutes.value : '60', 10);
+                    minutes = isNaN(cv) || cv < 1 ? 60 : Math.min(cv, 1440);
+                } else {
+                    minutes = parseInt(timerChip.dataset.minutes, 10);
+                }
+            }
+            var maxPeople = Math.max(1, parseInt(shareMaxPeople ? shareMaxPeople.value : '2', 10) || 2);
+
+            if (shareGenerateBtn) { shareGenerateBtn.disabled = true; shareGenerateBtn.textContent = 'Generating...'; }
+
+            try {
+                var response = await fetch('/admin/share', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ path: path, mode: mode, minutes: minutes, max_people: maxPeople })
+                });
+                var ct = response.headers.get('content-type') || '';
+                if (response.redirected || ct.includes('text/html')) throw new Error('Session expired');
+                if (!response.ok) throw new Error((await response.text()) || 'Request failed');
+                var data = await response.json();
+                var baseUrl = window.location.origin;
+                try {
+                    var tuRes = await fetch('/api/tunnel-url', { credentials: 'same-origin' });
+                    if (tuRes.ok) { var tuData = await tuRes.json(); if (tuData.url && tuData.url.startsWith('http')) baseUrl = tuData.url.replace(/\/$/, ''); }
+                } catch(_) {}
+                var fullUrl = baseUrl + data.url_path;
+                var adminUrl = window.location.origin + data.admin_url;
+                if (navigator.clipboard) await navigator.clipboard.writeText(fullUrl).catch(function() {});
+                var meta = 'Mode: <strong>' + mode + '</strong> | Expires: <span>' + data.expires_at + '</span> | Max: <strong>' + data.max_people + ' people</strong>';
+                closeShareSheet();
+                showLinkModal(fullUrl, meta, adminUrl);
+                showToast('Link generated & copied!', 'success');
+            } catch (err) {
+                showToast('Error: ' + err.message, 'error');
+            } finally {
+                if (shareGenerateBtn) { shareGenerateBtn.disabled = false; shareGenerateBtn.innerHTML = '&#128279; Generate &amp; Copy Link'; }
+            }
+        }
+
+        // Setup preset event listeners and navbar controls
+        document.addEventListener('DOMContentLoaded', function() {
+            var presetPublic = document.getElementById('presetPublic');
+            var presetPrivate = document.getElementById('presetPrivate');
+            var presetExpiring = document.getElementById('presetExpiring');
+            
+            if (presetPublic) {
+                presetPublic.addEventListener('click', function() {
+                    doGeneratePresetLink('download', 1440, 100);
+                });
+            }
+            if (presetPrivate) {
+                presetPrivate.addEventListener('click', function() {
+                    doGeneratePresetLink('view', 60, 1);
+                });
+            }
+            if (presetExpiring) {
+                presetExpiring.addEventListener('click', function() {
+                    doGeneratePresetLink('view', 15, 2);
+                });
+            }
+
+            var navBack = document.getElementById('navBack');
+            var navForward = document.getElementById('navForward');
+            
+            if (navBack) {
+                navBack.addEventListener('click', function() {
+                    window.history.back();
+                });
+            }
+            if (navForward) {
+                navForward.addEventListener('click', function() {
+                    window.history.forward();
+                });
+            }
+        });
+
+        window.logout = function() {
+            document.cookie = "ztl_session=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;";
+            window.location.href = "/login";
+        };
+
+        // 3-dot button opens bottom sheet
+        document.addEventListener('click', function(e) {
+            var trigger = e.target.closest('.share-menu-trigger');
+            if (trigger) {
+                e.preventDefault();
+                e.stopPropagation();
+                var card = trigger.closest('[data-share-path]');
+                if (card) openShareSheet(card.dataset.sharePath, card.dataset.shareName || card.dataset.sharePath);
+                return;
+            }
+        });
+
+                uploadForm.addEventListener('submit', async function(e) {
             e.preventDefault();
             const formData = new FormData(uploadForm);
             const totalFiles = fileInput.files.length;
@@ -1838,6 +2649,9 @@
                 } else if (extension === 'pdf') {
                     type = 'pdf';
                     badge = '<span class="file-type-badge file-type-pdf">PDF</span>';
+                } else if (extension === 'chat') {
+                    type = 'chat';
+                    badge = '<span class="file-type-badge file-type-chat" style="background: rgba(6, 182, 212, 0.15); border: 1px solid rgba(6, 182, 212, 0.4); color: var(--accent-cyan, #06b6d4);">Secure Chat</span>';
                 } else if (['zip', 'rar', '7z', 'tar', 'gz'].includes(extension)) {
                     type = 'archive';
                     badge = '<span class="file-type-badge file-type-archive">Archive</span>';
@@ -1903,58 +2717,52 @@
             }
         });
 
-        // Add download handling
-        document.querySelectorAll('.download-btn').forEach(btn => {
-            btn.addEventListener('click', async function(e) {
-                e.preventDefault();
-                const card = this.closest('.file-card');
-                const progressBar = card.querySelector('.download-progress');
-                const filename = this.dataset.filename;
-                const size = parseInt(this.dataset.size, 10);
-                
-                try {
-                    card.classList.add('downloading');
-                    const response = await fetch(this.href);
-                    
-                    if (!response.ok) throw new Error('Download failed');
-                    
-                    const reader = response.body.getReader();
-                    const contentLength = response.headers.get('content-length');
-                    let receivedLength = 0;
-                    
-                    const chunks = [];
-                    while(true) {
-                        const {done, value} = await reader.read();
-                        
-                        if (done) break;
-                        
-                        chunks.push(value);
-                        receivedLength += value.length;
-                        
-                        if (contentLength) {
-                            const progress = (receivedLength / parseInt(contentLength)) * 100;
-                            progressBar.style.width = progress + '%';
-                        }
-                    }
-                    
-                    // Combine chunks and download
-                    const blob = new Blob(chunks);
-                    const url = window.URL.createObjectURL(blob);
-                    const a = document.createElement('a');
-                    a.href = url;
-                    a.download = filename;
-                    document.body.appendChild(a);
-                    a.click();
-                    window.URL.revokeObjectURL(url);
-                    document.body.removeChild(a);
-                    
-                    showToast('Download completed successfully!', 'success');
-                } catch (error) {
-                    showToast('Download failed. Please try again.', 'error');
-                } finally {
-                    card.classList.remove('downloading');
-                    progressBar.style.width = '0%';
+        // Download handling — event delegation so it works even after DOM mutations
+        document.addEventListener('click', function(e) {
+            var btn = e.target.closest('.download-btn');
+            if (!btn) return;
+            e.preventDefault();
+            e.stopPropagation();
+            var card = btn.closest('.file-card');
+            if (!card) { window.location.href = btn.href; return; }
+            var progressBar = card.querySelector('.download-progress');
+            var filename = btn.dataset.filename || btn.href.split('?')[0].split('/').pop() || 'download';
+            card.classList.add('downloading');
+            fetch(btn.href).then(function(response) {
+                if (!response.ok) throw new Error('Server returned ' + response.status);
+                var contentLength = response.headers.get('content-length');
+                var reader = response.body.getReader();
+                var chunks = [];
+                var received = 0;
+                function pump() {
+                    return reader.read().then(function(r) {
+                        if (r.done) return;
+                        chunks.push(r.value);
+                        received += r.value.length;
+                        if (contentLength && progressBar) progressBar.style.width = ((received / parseInt(contentLength)) * 100) + '%';
+                        return pump();
+                    });
                 }
+                return pump().then(function() {
+                    var blob = new Blob(chunks);
+                    var url = URL.createObjectURL(blob);
+                    var a = document.createElement('a');
+                    a.href = url; a.download = filename;
+                    document.body.appendChild(a); a.click();
+                    URL.revokeObjectURL(url); document.body.removeChild(a);
+                    showToast('Download complete!', 'success');
+                });
+            }).catch(function(err) {
+                showToast('Download failed: ' + err.message, 'error');
+            }).finally(function() {
+                card.classList.remove('downloading');
+                if (progressBar) progressBar.style.width = '0%';
+            });
+        });
+
+        document.querySelectorAll('.preview-btn').forEach(btn => {
+            btn.addEventListener('click', function(e) {
+                e.stopPropagation();
             });
         });
 
@@ -1984,7 +2792,7 @@
 
                 // Add download button
                 previewActions.append(`
-                    <button class="preview-btn" onclick="downloadFile('${path}')">
+                    <button class="preview-btn" onclick="downloadFile('${path.replace(/'/g, "\\'")}')">
                         <i class="fas fa-download"></i> Download
                     </button>
                 `);
@@ -1993,12 +2801,12 @@
                 window.previewHtmlAsWebsite = function(p, n) {
                     previewContent.html(`
                         <div class="preview-office-container">
-                            <iframe src="${p}" class="preview-office" frameborder="0" sandbox="allow-same-origin allow-scripts allow-forms"></iframe>
+                            <iframe src="/raw?p=${encodeURIComponent(p)}" class="preview-office" frameborder="0" sandbox="allow-same-origin allow-scripts allow-forms"></iframe>
                         </div>
                     `);
                 };
                 window.previewHtmlAsCode = function(p) {
-                    $.get(p, function(data) {
+                    $.get('/raw?p=' + encodeURIComponent(p), function(data) {
                         const language = 'html';
                         previewContent.html(`
                             <div class="preview-code-container">
@@ -2015,14 +2823,15 @@
                 switch(extension) {
                     // HTML: allow toggling between code and website views
                     case 'html':
+                    case 'htm':
                         // Add action buttons
                         previewActions.append(`
-                            <button class="preview-btn" onclick="previewHtmlAsWebsite('${path}', '${name.replace(/'/g, "&#39;")}')">
+                            <button class="preview-btn" onclick="previewHtmlAsWebsite('${path.replace(/'/g, "\\'")}', '${name.replace(/'/g, "\\'")}')">
                                 <i class="fas fa-globe"></i> See website
                             </button>
                         `);
                         previewActions.append(`
-                            <button class="preview-btn" onclick="previewHtmlAsCode('${path}')">
+                            <button class="preview-btn" onclick="previewHtmlAsCode('${path.replace(/'/g, "\\'")}')">
                                 <i class="fas fa-code"></i> See code
                             </button>
                         `);
@@ -2039,7 +2848,7 @@
                     case 'bmp':
                         previewContent.html(`
                             <div class="preview-image-container">
-                                <img src="${path}" alt="${name}" class="preview-image" onerror="handlePreviewError()">
+                                <img src="/raw?p=${encodeURIComponent(path)}" alt="${name}" class="preview-image" onerror="handlePreviewError()">
                             </div>
                         `);
                         break;
@@ -2051,7 +2860,7 @@
                     case 'mov':
                         previewContent.html(`
                             <video class="preview-player" controls>
-                                <source src="${path}" type="video/${extension}">
+                                <source src="/raw?p=${encodeURIComponent(path)}" type="video/${extension}">
                                 Your browser does not support the video tag.
                             </video>
                         `);
@@ -2065,7 +2874,7 @@
                         previewContent.html(`
                             <div class="preview-audio-container">
                                 <audio class="preview-player" controls>
-                                    <source src="${path}" type="audio/${extension}">
+                                    <source src="/raw?p=${encodeURIComponent(path)}" type="audio/${extension}">
                                     Your browser does not support the audio tag.
                                 </audio>
                             </div>
@@ -2075,7 +2884,7 @@
                     // PDFs
                     case 'pdf':
                         previewContent.html(`
-                            <iframe src="${path}" class="preview-pdf" frameborder="0"></iframe>
+                            <iframe src="/preview?p=${encodeURIComponent(path)}" class="preview-pdf" frameborder="0"></iframe>
                         `);
                         break;
 
@@ -2100,7 +2909,7 @@
                     case 'yml':
                     case 'md':
                     case 'txt':
-                        $.get(path, function(data) {
+                        $.get('/raw?p=' + encodeURIComponent(path), function(data) {
                             const language = getLanguageFromExtension(extension);
                             previewContent.html(`
                                 <div class="preview-code-container">
@@ -2114,7 +2923,7 @@
                         }).fail(handlePreviewError);
                         break;
 
-                    // Office documents (if supported by browser)
+                    // Office documents (Docx/Xlsx/Pptx extractors built into Actix)
                     case 'doc':
                     case 'docx':
                     case 'xls':
@@ -2123,8 +2932,7 @@
                     case 'pptx':
                         previewContent.html(`
                             <div class="preview-office-container">
-                                <iframe src="https://view.officeapps.live.com/op/embed.aspx?src=${encodeURIComponent(window.location.origin + path)}" 
-                                        class="preview-office" frameborder="0"></iframe>
+                                <iframe src="/preview?p=${encodeURIComponent(path)}" class="preview-office" frameborder="0"></iframe>
                             </div>
                         `);
                         break;
@@ -2139,7 +2947,6 @@
                             <div class="preview-archive-container">
                                 <i class="fas fa-file-archive fa-4x"></i>
                                 <p>Archive file: ${name}</p>
-                                <p>Size: ${formatFileSize(getFileSize(path))}</p>
                             </div>
                         `);
                         break;
@@ -2200,7 +3007,6 @@
             }
 
             function getFileSize(path) {
-                // This is a placeholder. In a real implementation, you would get the file size from the server
                 return 0;
             }
 
@@ -2214,11 +3020,25 @@
                 `);
             }
 
-            // Add click handlers for file preview
-            $('.file-card').click(function() {
-                const path = $(this).data('path');
-                const name = $(this).find('.file-name').text();
-                previewFile(path, name);
+            // Add click handlers for folder navigation and file preview
+            $(document).on('click', '.folder-card, .file-card', function(e) {
+                // Ignore clicks on buttons, links, actions
+                if ($(e.target).closest('a, button, .share-menu, .card-actions').length) {
+                    return;
+                }
+                
+                if ($(this).hasClass('folder-card')) {
+                    const path = $(this).data('share-path');
+                    if (path) {
+                        window.location.href = '/?p=' + encodeURIComponent(path);
+                    }
+                } else {
+                    const path = $(this).data('share-path');
+                    const name = $(this).find('.card-title').text().trim();
+                    if (path) {
+                        previewFile(path, name);
+                    }
+                }
             });
 
             // Close preview
@@ -2228,7 +3048,7 @@
 
             // Download file
             window.downloadFile = function(path) {
-                window.location.href = path;
+                window.location.href = '/download?p=' + encodeURIComponent(path);
             };
 
             // Add keyboard support for preview
@@ -2273,21 +3093,40 @@
             }
         }
 
+        let shootingStarInterval = null;
+        function startShootingStars() {
+            const shootingStars = document.querySelector('.shooting-stars');
+            if (!shootingStars || shootingStarInterval) return;
+            shootingStarInterval = setInterval(() => {
+                const star = document.createElement('div');
+                star.className = 'shooting-star';
+                star.style.top = (Math.random() * 70) + '%';
+                star.style.left = (Math.random() * 80) + '%';
+                shootingStars.appendChild(star);
+                setTimeout(() => star.remove(), 2600);
+            }, 1600 + Math.random() * 1200);
+        }
+
+        function stopShootingStars() {
+            if (shootingStarInterval) {
+                clearInterval(shootingStarInterval);
+                shootingStarInterval = null;
+            }
+        }
+
         // Initialize space background
         document.addEventListener('DOMContentLoaded', function() {
             createStars();
             createSparkles();
-            const shootingStars = document.querySelector('.shooting-stars');
-            if (shootingStars) {
-                setInterval(() => {
-                    const star = document.createElement('div');
-                    star.className = 'shooting-star';
-                    star.style.top = (Math.random() * 70) + '%'; // bias to mid area
-                    star.style.left = (Math.random() * 80) + '%';
-                    shootingStars.appendChild(star);
-                    setTimeout(() => star.remove(), 2600);
-                }, 1600 + Math.random() * 1200);
-            }
+            startShootingStars();
+            
+            document.addEventListener('visibilitychange', function() {
+                if (document.hidden) {
+                    stopShootingStars();
+                } else {
+                    startShootingStars();
+                }
+            });
         });
     </script>
 </body>

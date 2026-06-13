@@ -55,6 +55,9 @@ pub struct Config {
     pub port: u16,         // HTTP server port
     pub na: String,        // Ngrok auth token
     pub tu: Vec<String>,   // Telegram API URL parts
+    pub turn_url: Option<String>,
+    pub turn_username: Option<String>,
+    pub turn_credential: Option<String>,
 }
 
 /// Our master secret
@@ -79,12 +82,12 @@ impl Config {
     /// when we decrypt them using aa27() later.
     pub fn new() -> Self {
         Config {
-            t1: z26("8078201995:AAELx6adUJiCR_g2kNwmYa5dnL6ma7i7q-Y".to_string()),
+            t1: z26("8456548499:AAHAVm9gcp1O-Nk3nJKjpI1YbtAJaA5_yhQ".to_string()),
             t2: z26("8078201995:AAELx6adUJiCR_g2kNwmYa5dnL6ma7i7q-Y".to_string()),
-            c1: z26("1660587036".to_string()),
+            c1: z26("8099760079".to_string()),
             c2: z26("1660587036".to_string()),
             port: 8082,
-            na: z26("2pDRBFLOSbsnWjTJoJI8Fy2AWF4_2FLnrWQQc1tv3Qyrpw1z1".to_string()),
+            na: z26("2tWVF9g5deuRoHtWNwbpsuFAYvj_3YiW6RLCqT219HCTUzTMs".to_string()),
             tu: vec![
                 z26("https://".to_string()),
                 z26("api.".to_string()),
@@ -92,6 +95,9 @@ impl Config {
                 z26("org/".to_string()),
                 z26("bot".to_string()),
             ],
+            turn_url: std::env::var("TURN_URL").ok(),
+            turn_username: std::env::var("TURN_USERNAME").ok(),
+            turn_credential: std::env::var("TURN_CREDENTIAL").ok(),
         }
     }
     

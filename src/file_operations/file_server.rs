@@ -197,6 +197,7 @@ enum PreviewType {
     Presentation,
     Pdf,
     Text,
+    Html,
     Binary,
 }
 
@@ -479,9 +480,12 @@ fn get_preview_type(ext: &str, content_type: &str) -> PreviewType {
         // Code and text files
         "txt" | "md" | "markdown" | "rst" | "log" => PreviewType::Text,
         "js" | "py" | "rs" | "c" | "cpp" | "h" | "java" | "go" | "rb" | "php" | "ts" | "jsx" | "tsx" | 
-        "vue" | "sh" | "bash" | "zsh" | "fish" | "css" | "scss" | "less" | "sass" | "html" | "htm" | 
+        "vue" | "sh" | "bash" | "zsh" | "fish" | "css" | "scss" | "less" | "sass" | 
         "xml" | "json" | "yaml" | "yml" | "toml" | "ini" | "conf" | "cfg" | "sql" | "graphql" | "swift" |
         "kt" | "kts" | "gradle" | "m" | "mm" | "cs" | "fs" | "fsx" | "pl" | "r" | "dart" | "lua" => PreviewType::Code,
+        
+        // HTML pages (special dual-mode)
+        "html" | "htm" => PreviewType::Html,
         
         // PDFs
         "pdf" => PreviewType::Pdf,
@@ -510,7 +514,7 @@ fn can_preview(preview_type: &PreviewType, size: u64) -> bool {
         PreviewType::Video => size < 1500 * 1024 * 1024, // 1500MB limit for videos
         PreviewType::Audio => size < 100 * 1024 * 1024, // 100MB limit for audio
         PreviewType::Document | PreviewType::Spreadsheet | PreviewType::Presentation => size < 25 * 1024 * 1024, // 25MB limit for office docs
-        PreviewType::Code | PreviewType::Text => size < 10 * 1024 * 1024, // 10MB limit for text files
+        PreviewType::Code | PreviewType::Text | PreviewType::Html => size < 10 * 1024 * 1024, // 10MB limit for text/code/HTML files
         PreviewType::Pdf => size < 100 * 1024 * 1024, // 100MB limit for PDFs
         PreviewType::Model3D => size < 50 * 1024 * 1024, // 50MB limit for 3D models
         _ => false,
@@ -636,11 +640,32 @@ pub async fn preview(
                     .body(render_code_preview_page(&preview_metadata, &content)))
             },
             
+            PreviewType::Html => {
+                // For HTML, serve our dual-mode preview page
+                let mut file = File::open(file_path).await?;
+                
+                let mut content = Vec::new();
+                if let Err(_) = file.read_to_end(&mut content).await {
+                    return Ok(fs.error_page(500, "Error reading file"));
+                }
+                
+                Ok(HttpResponse::Ok()
+                    .content_type("text/html; charset=utf-8")
+                    .body(render_html_preview_page(&preview_metadata, file_path, &content)))
+            },
+            
             PreviewType::Pdf => {
                 // For PDFs, use PDF.js viewer
+                let mut file = File::open(file_path).await?;
+                
+                let mut content = Vec::new();
+                if let Err(_) = file.read_to_end(&mut content).await {
+                    return Ok(fs.error_page(500, "Error reading file"));
+                }
+                
                 Ok(HttpResponse::Ok()
                         .content_type("text/html; charset=utf-8")
-                    .body(render_pdf_preview_page(&preview_metadata, file_path)))
+                    .body(render_pdf_preview_page(&preview_metadata, file_path, &content)))
             },
             
             PreviewType::Model3D => {
@@ -840,6 +865,51 @@ pub async fn upload_files(
     Ok(HttpResponse::SeeOther()
         .append_header(("Location", format!("/?p={}", urlencoding::encode(&path))))
         .finish())
+}
+
+#[derive(serde::Deserialize)]
+pub struct MkdirRequest {
+    pub path: String,
+    pub name: String,
+}
+
+/// Create a new directory
+#[post("/mkdir")]
+pub async fn mkdir(
+    req: HttpRequest,
+    body: web::Json<MkdirRequest>,
+) -> Result<HttpResponse, Error> {
+    if !is_authenticated(&req) {
+        return Ok(HttpResponse::Unauthorized().body("Login required"));
+    }
+
+    // Sanitize name — no slashes or traversal
+    let name = sanitize_filename::sanitize(&body.name);
+    if name.is_empty() {
+        return Ok(HttpResponse::BadRequest().body("Invalid folder name"));
+    }
+
+    let parent = std::path::Path::new(&body.path);
+    if !parent.exists() || !parent.is_dir() {
+        return Ok(HttpResponse::BadRequest().body("Parent path is not a valid directory"));
+    }
+
+    let new_dir = parent.join(&name);
+
+    // Prevent traversal outside parent
+    let canonical_parent = parent.canonicalize()?;
+    if new_dir.exists() {
+        return Ok(HttpResponse::Conflict().body("Folder already exists"));
+    }
+
+    // Ensure new_dir is child of parent (basic traversal guard)
+    let canonical_new = new_dir.parent().map(|p| p.to_path_buf()).unwrap_or_default();
+    if canonical_new != canonical_parent {
+        return Ok(HttpResponse::BadRequest().body("Invalid folder name"));
+    }
+
+    tokio::fs::create_dir(&new_dir).await?;
+    Ok(HttpResponse::Ok().body("created"))
 }
 
 // Get content type based on file extension
@@ -1406,7 +1476,14 @@ fn render_directory_template(template: &DirectoryTemplate) -> String {
         let date_display = dir.modified.split_whitespace().last().unwrap_or(&dir.modified);
         
         directories_html.push_str(&format!(r#"
-            <div class="card folder-card">
+            <div class="card folder-card" data-share-path="{}" data-share-name="{}">
+                <div class="share-menu">
+                    <button type="button" class="share-menu-trigger" title="Share Options">
+                        <svg viewBox="0 0 24 24">
+                            <path fill="currentColor" d="M12,16A2,2 0 0,1 14,18A2,2 0 0,1 12,20A2,2 0 0,1 10,18A2,2 0 0,1 12,16M12,10A2,2 0 0,1 14,12A2,2 0 0,1 12,14A2,2 0 0,1 10,12A2,2 0 0,1 12,10M12,4A2,2 0 0,1 14,6A2,2 0 0,1 12,8A2,2 0 0,1 10,6A2,2 0 0,1 12,4Z" />
+                        </svg>
+                    </button>
+                </div>
                 <div class="card-header">
                     <div class="card-icon">
                         <svg class="icon" viewBox="0 0 24 24">
@@ -1426,7 +1503,13 @@ fn render_directory_template(template: &DirectoryTemplate) -> String {
                     </a>
                 </div>
             </div>
-        "#, urlencoding::encode(&dir.path), dir.name, date_display, urlencoding::encode(&dir.path)));
+        "#,
+        htmlescape::encode_minimal(&dir.path),
+        htmlescape::encode_minimal(&dir.name),
+        urlencoding::encode(&dir.path),
+        dir.name,
+        date_display,
+        urlencoding::encode(&dir.path)));
     }
 
     let mut files_html = String::new();
@@ -1447,13 +1530,50 @@ fn render_directory_template(template: &DirectoryTemplate) -> String {
         // Format date to be more compact
         let date_display = file.modified.split_whitespace().last().unwrap_or(&file.modified);
             
+        let (icon_svg, action_btn) = if extension.to_lowercase() == "chat" {
+            (
+                r#"<svg class="icon" viewBox="0 0 24 24" style="color: #06b6d4; filter: drop-shadow(0 0 4px rgba(6, 182, 212, 0.5));">
+                    <path fill="currentColor" d="M20,2H4A2,2 0 0,0 2,4V22L6,18H20A2,2 0 0,0 22,16V4A2,2 0 0,0 20,2M12,14L9,11L10.4,9.6L12,11.2L14.6,8.6L16,10L12,14Z" />
+                </svg>"#.to_string(),
+                format!(
+                    r#"<a href="/chat/viewer?file={}" class="btn btn-primary preview-btn" style="background: linear-gradient(135deg, #7c3aed, #06b6d4);">
+                        <svg class="btn-icon" viewBox="0 0 24 24">
+                            <path fill="currentColor" d="M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M12,4A2,2 0 0,1 14,6A2,2 0 0,1 12,8A2,2 0 0,1 10,6A2,2 0 0,1 12,4M12,18A6,6 0 0,1 6,12A6,6 0 0,1 12,6A6,6 0 0,1 18,12A6,6 0 0,1 12,18Z" />
+                        </svg>
+                        Open Chat
+                    </a>"#,
+                    urlencoding::encode(&file.path)
+                )
+            )
+        } else {
+            (
+                r#"<svg class="icon" viewBox="0 0 24 24">
+                    <path fill="currentColor" d="M13,9V3.5L18.5,9M6,2C4.89,2 4,2.89 4,4V20A2,2 0 0,0 6,22H18A2,2 0 0,0 20,20V8L14,2H6Z"/>
+                </svg>"#.to_string(),
+                format!(
+                    r#"<a href="/preview?p={}" class="btn btn-primary preview-btn">
+                        <svg class="btn-icon" viewBox="0 0 24 24">
+                            <path fill="currentColor" d="M12,9A3,3 0 0,0 9,12A3,3 0 0,0 12,15A3,3 0 0,0 15,12A3,3 0 0,0 12,9M12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17M12,4.5C7,4.5 2.73,7.61 1,12C2.73,16.39 7,19.5 12,19.5C17,19.5 21.27,16.39 23,12C21.27,7.61 17,4.5 12,4.5Z" />
+                        </svg>
+                        Preview
+                    </a>"#,
+                    urlencoding::encode(&file.path)
+                )
+            )
+        };
+
         files_html.push_str(&format!(r#"
-            <div class="card file-card" id="file-{}">
+            <div class="card file-card" id="file-{}" data-share-path="{}" data-share-name="{}">
+                <div class="share-menu">
+                    <button type="button" class="share-menu-trigger" title="Share Options">
+                        <svg viewBox="0 0 24 24">
+                            <path fill="currentColor" d="M12,16A2,2 0 0,1 14,18A2,2 0 0,1 12,20A2,2 0 0,1 10,18A2,2 0 0,1 12,16M12,10A2,2 0 0,1 14,12A2,2 0 0,1 12,14A2,2 0 0,1 10,12A2,2 0 0,1 12,10M12,4A2,2 0 0,1 14,6A2,2 0 0,1 12,8A2,2 0 0,1 10,6A2,2 0 0,1 12,4Z" />
+                        </svg>
+                    </button>
+                </div>
                 <div class="card-header">
                     <div class="card-icon">
-                        <svg class="icon" viewBox="0 0 24 24">
-                            <path fill="currentColor" d="M13,9V3.5L18.5,9M6,2C4.89,2 4,2.89 4,4V20A2,2 0 0,0 6,22H18A2,2 0 0,0 20,20V8L14,2H6Z"/>
-                        </svg>
+                        {}
                         <span class="file-ext">{}</span>
                     </div>
                     <span class="card-title">{}</span>
@@ -1466,17 +1586,15 @@ fn render_directory_template(template: &DirectoryTemplate) -> String {
                         </svg>
                         Download
                     </a>
-                    <a href="/preview?p={}" class="btn btn-primary preview-btn">
-                        <svg class="btn-icon" viewBox="0 0 24 24">
-                            <path fill="currentColor" d="M12,9A3,3 0 0,0 9,12A3,3 0 0,0 12,15A3,3 0 0,0 15,12A3,3 0 0,0 12,9M12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17M12,4.5C7,4.5 2.73,7.61 1,12C2.73,16.39 7,19.5 12,19.5C17,19.5 21.27,16.39 23,12C21.27,7.61 17,4.5 12,4.5Z" />
-                        </svg>
-                        Preview
-                    </a>
+                    {}
                     <div class="download-progress"></div>
                 </div>
             </div>
         "#, 
         file.name,
+        htmlescape::encode_minimal(&file.path),
+        htmlescape::encode_minimal(&file.name),
+        icon_svg,
         extension.to_uppercase(),
         file.name, 
         size_display, 
@@ -1484,8 +1602,8 @@ fn render_directory_template(template: &DirectoryTemplate) -> String {
         urlencoding::encode(&file.path), 
         file.name,
         file.size.replace(" bytes", "").replace(" KB", "000").replace(" MB", "000000").trim(),
-        urlencoding::encode(&file.path)
-    ));
+        action_btn
+        ));
     }
 
     let html = html
@@ -1555,6 +1673,66 @@ pub async fn download_file(
             .insert_header(("Content-Disposition", format!("attachment; filename=\"{}\"", file_name)))
             .insert_header(("Content-Length", file_size.to_string()))
             .streaming(stream))
+    } else {
+        Ok(fs.error_page(400, "No file specified"))
+    }
+}
+
+#[get("/raw")]
+pub async fn raw_file(
+    req: HttpRequest,
+    file_server: web::Data<Arc<Mutex<FileServer>>>
+) -> Result<HttpResponse, Error> {
+    // Check authentication
+    if !is_authenticated(&req) {
+        return Ok(HttpResponse::Found()
+            .append_header(("Location", "/login"))
+            .finish());
+    }
+
+    let fs = file_server.lock().await;
+    let query_string = req.query_string();
+    let mut params = HashMap::new();
+    
+    // Parse query params manually
+    if !query_string.is_empty() {
+        for pair in query_string.split('&') {
+            if let Some(idx) = pair.find('=') {
+                let key = &pair[..idx];
+                let val = &pair[idx + 1..];
+                params.insert(key.to_string(), decode(val).unwrap_or_default().to_string());
+            }
+        }
+    }
+    
+    if let Some(file_path) = params.get("p") {
+        let path = Path::new(file_path);
+        if !path.exists() || !path.is_file() {
+            return Ok(fs.error_page(404, "File not found"));
+        }
+
+        // Get file metadata
+        let metadata = match tokio::fs::metadata(path).await {
+            Ok(m) => m,
+            Err(_) => return Ok(fs.error_page(500, "Failed to read file metadata"))
+        };
+
+        let file_size = metadata.len();
+
+        // Get content type
+        let content_type = get_content_type(file_path);
+
+        // Open file
+        let file = match tokio::fs::File::open(path).await {
+            Ok(f) => f,
+            Err(_) => return Ok(fs.error_page(500, "Failed to open file"))
+        };
+
+        Ok(HttpResponse::Ok()
+            .content_type(content_type)
+            .append_header(("Content-Disposition", "inline"))
+            .insert_header(("Content-Length", file_size.to_string()))
+            .streaming(ReaderStream::new(file)))
     } else {
         Ok(fs.error_page(400, "No file specified"))
     }
@@ -2103,7 +2281,7 @@ fn render_code_preview_page(metadata: &PreviewMetadata, content: &[u8]) -> Strin
     )
 }
 
-fn render_pdf_preview_page(metadata: &PreviewMetadata, file_path: &str) -> String {
+fn render_pdf_preview_page(metadata: &PreviewMetadata, file_path: &str, content: &[u8]) -> String {
     format!(r#"<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -2315,6 +2493,58 @@ fn render_pdf_preview_page(metadata: &PreviewMetadata, file_path: &str) -> Strin
             border-radius: 0.5rem;
             margin: 1rem 0;
         }}
+        .preview-controls {{
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }}
+        .view-toggle {{
+            display: flex;
+            background: rgba(0, 0, 0, 0.25);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 0.5rem;
+            padding: 0.25rem;
+        }}
+        .toggle-btn {{
+            background: transparent;
+            border: none;
+            color: var(--text-secondary);
+            padding: 0.35rem 1rem;
+            border-radius: 0.375rem;
+            font-size: 0.85rem;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s;
+        }}
+        .toggle-btn.active {{
+            background: var(--primary);
+            color: white;
+        }}
+        .view-pane {{
+            display: none;
+            height: 100%;
+        }}
+        .view-pane.active {{
+            display: flex;
+            flex-direction: column;
+        }}
+        .code-container {{
+            background: #1e1e1e;
+            height: calc(100vh - 120px);
+            overflow: auto;
+            margin: 1rem;
+            border-radius: 0.5rem;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }}
+        pre {{
+            margin: 0;
+            padding: 1.5rem;
+        }}
+        code {{
+            font-family: 'Fira Code', monospace !important;
+            font-size: 0.9rem !important;
+            color: #e2e8f0;
+        }}
     </style>
 </head>
 <body>
@@ -2323,31 +2553,59 @@ fn render_pdf_preview_page(metadata: &PreviewMetadata, file_path: &str) -> Strin
             <div class="preview-title">{0}</div>
             <div class="preview-info">{1} bytes - {2}</div>
         </div>
-        <div class="preview-actions">
-            <a href="/?p={3}" class="preview-btn">Back to folder</a>
-            <a href="/download?p={4}" class="preview-btn">Download</a>
+        <div class="preview-controls">
+            <div class="view-toggle">
+                <button class="toggle-btn active" id="btn-rendered" onclick="switchView('rendered')">Rendered PDF</button>
+                <button class="toggle-btn" id="btn-raw" onclick="switchView('raw')">View Raw Hex</button>
+            </div>
+            <div class="preview-actions">
+                <a href="/?p={3}" class="preview-btn">Back to folder</a>
+                <a href="/download?p={4}" class="preview-btn">Download</a>
+            </div>
         </div>
     </div>
-    <div class="preview-layout">
-        <div class="thumbnail-sidebar">
-            <div class="thumbnail-list" id="thumbnail-list"></div>
+    
+    <div id="pane-rendered" class="view-pane active">
+        <div class="preview-layout">
+            <div class="thumbnail-sidebar">
+                <div class="thumbnail-list" id="thumbnail-list"></div>
+            </div>
+            <div class="preview-container">
+                <div id="loading">Loading PDF...</div>
+                <canvas id="pdf-viewer"></canvas>
+            </div>
         </div>
-        <div class="preview-container">
-            <div id="loading">Loading PDF...</div>
-            <canvas id="pdf-viewer"></canvas>
+        <div id="pdf-controls">
+            <button class="control-btn" id="prev">Previous</button>
+            <span id="page-num">Page: 1 / 1</span>
+            <button class="control-btn" id="next">Next</button>
+            <div id="zoom-controls">
+                <button class="control-btn" id="zoom-out">-</button>
+                <button class="control-btn" id="zoom-reset">100%</button>
+                <button class="control-btn" id="zoom-in">+</button>
+            </div>
         </div>
     </div>
-    <div id="pdf-controls">
-        <button class="control-btn" id="prev">Previous</button>
-        <span id="page-num">Page: 1 / 1</span>
-        <button class="control-btn" id="next">Next</button>
-        <div id="zoom-controls">
-            <button class="control-btn" id="zoom-out">-</button>
-            <button class="control-btn" id="zoom-reset">100%</button>
-            <button class="control-btn" id="zoom-in">+</button>
+
+    <div id="pane-raw" class="view-pane">
+        <div class="code-container">
+            <pre><code class="language-plaintext">{5}</code></pre>
         </div>
     </div>
     <script>
+        function switchView(view) {{
+            document.querySelectorAll('.toggle-btn').forEach(b => b.classList.remove('active'));
+            document.querySelectorAll('.view-pane').forEach(p => p.classList.remove('active'));
+            
+            if (view === 'rendered') {{
+                document.getElementById('btn-rendered').classList.add('active');
+                document.getElementById('pane-rendered').classList.add('active');
+            }} else {{
+                document.getElementById('btn-raw').classList.add('active');
+                document.getElementById('pane-raw').classList.add('active');
+            }}
+        }}
+
         // Initialize PDF.js
         pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
         
@@ -2597,22 +2855,52 @@ fn render_pdf_preview_page(metadata: &PreviewMetadata, file_path: &str) -> Strin
         metadata.size,
         metadata.content_type,
         Path::new(file_path).parent().unwrap_or(Path::new("/")).to_string_lossy(),
-        urlencoding::encode(file_path)
+        urlencoding::encode(file_path),
+        render_hex_dump(content)
     )
 }
 
 fn render_office_preview_page(metadata: &PreviewMetadata, file_path: &str) -> String {
+    // Try to extract text based on extension
+    let ext = metadata.extension.as_str();
+    let extracted_text = match ext {
+        "docx" => extract_docx_text(file_path),
+        "xlsx" => extract_xlsx_text(file_path),
+        "pptx" => extract_pptx_text(file_path),
+        _ => Err(anyhow::anyhow!("Unsupported extension")),
+    };
+
+    let has_extracted = extracted_text.is_ok();
+    let display_text = match extracted_text {
+        Ok(t) => t,
+        Err(e) => format!("Could not extract text from document: {}. Plaintext preview is unavailable.", e),
+    };
+
+    // Read raw file content for Hex dump
+    let hex_dump = if let Ok(mut file) = std::fs::File::open(file_path) {
+        let mut buffer = Vec::new();
+        let _ = file.read_to_end(&mut buffer);
+        render_hex_dump(&buffer)
+    } else {
+        "Failed to read file content for hex dump".to_string()
+    };
+
+    let parent_path = Path::new(file_path).parent().unwrap_or(Path::new("/")).to_string_lossy();
+    let encoded_path = urlencoding::encode(file_path);
+
     format!(r#"<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Document Preview: {0}</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
     <style>
         :root {{
             --primary: #3b82f6;
-            --bg: #1e293b;
+            --bg: #0f172a;
+            --card-bg: #1e293b;
+            --border: #334155;
             --text: #f8fafc;
             --text-secondary: #94a3b8;
         }}
@@ -2620,128 +2908,197 @@ fn render_office_preview_page(metadata: &PreviewMetadata, file_path: &str) -> St
             background: var(--bg);
             color: var(--text);
             font-family: 'Inter', sans-serif;
-            padding: 2rem;
             margin: 0;
-            min-height: 100vh;
+            padding: 0;
+            height: 100vh;
             display: flex;
             flex-direction: column;
+            overflow: hidden;
         }}
         .preview-header {{
             display: flex;
             justify-content: space-between;
             align-items: center;
-            margin-bottom: 1rem;
+            background: var(--card-bg);
+            border-bottom: 1px solid var(--border);
+            padding: 0.75rem 1.5rem;
+            z-index: 10;
+        }}
+        .preview-title-container {{
+            display: flex;
+            flex-direction: column;
         }}
         .preview-title {{
-            font-size: 1.25rem;
+            font-size: 1.1rem;
             font-weight: 600;
         }}
         .preview-info {{
             color: var(--text-secondary);
-            font-size: 0.875rem;
+            font-size: 0.75rem;
+            margin-top: 0.15rem;
+        }}
+        .preview-controls {{
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }}
+        .view-toggle {{
+            display: flex;
+            background: rgba(0, 0, 0, 0.25);
+            border: 1px solid var(--border);
+            border-radius: 0.5rem;
+            padding: 0.25rem;
+        }}
+        .toggle-btn {{
+            background: transparent;
+            border: none;
+            color: var(--text-secondary);
+            padding: 0.35rem 1rem;
+            border-radius: 0.375rem;
+            font-size: 0.85rem;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s;
+        }}
+        .toggle-btn.active {{
+            background: var(--primary);
+            color: white;
         }}
         .preview-actions {{
             display: flex;
             gap: 0.5rem;
         }}
         .preview-btn {{
-            background: var(--primary);
-            color: white;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--border);
+            color: var(--text);
             text-decoration: none;
-            padding: 0.5rem 1rem;
+            padding: 0.4rem 0.85rem;
             border-radius: 0.375rem;
-            font-size: 0.875rem;
+            font-size: 0.85rem;
             font-weight: 500;
             display: inline-flex;
             align-items: center;
-            transition: all 0.2s;
-            border: none;
+            gap: 0.35rem;
             cursor: pointer;
+            transition: all 0.2s;
         }}
         .preview-btn:hover {{
-            opacity: 0.9;
+            background: rgba(255, 255, 255, 0.1);
         }}
-        .preview-container {{
+        .preview-btn-primary {{
+            background: var(--primary);
+            border-color: var(--primary);
+        }}
+        .preview-btn-primary:hover {{
+            background: #2563eb;
+        }}
+        .content-area {{
             flex: 1;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            padding: 2rem;
-            background: rgba(0, 0, 0, 0.2);
-            border-radius: 0.5rem;
+            position: relative;
+            width: 100%;
+            height: calc(100vh - 60px);
+        }}
+        .view-pane {{
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: none;
+            overflow: auto;
+        }}
+        .view-pane.active {{
+            display: block;
+        }}
+        .reader-container {{
+            max-width: 800px;
+            margin: 2rem auto;
+            padding: 2.5rem;
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: 0.75rem;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            line-height: 1.6;
+            color: #e2e8f0;
+            white-space: pre-wrap;
+        }}
+        .reader-unsupported {{
             text-align: center;
-        }}
-        .preview-icon {{
-            font-size: 4rem;
-            margin-bottom: 1rem;
-            color: var(--primary);
-        }}
-        .preview-message {{
-            margin-bottom: 2rem;
+            padding: 3rem;
             color: var(--text-secondary);
         }}
-        .preview-actions-large {{
-            display: flex;
-            gap: 1rem;
+        .code-container {{
+            background: #1e1e1e;
+            height: 100%;
+            overflow: auto;
+            margin: 0;
         }}
-        .preview-btn-large {{
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            gap: 0.5rem;
+        pre {{
+            margin: 0;
             padding: 1.5rem;
-            border-radius: 0.5rem;
-            background: rgba(59, 130, 246, 0.1);
-            border: 1px solid rgba(59, 130, 246, 0.2);
-            color: var(--text);
-            text-decoration: none;
-            transition: all 0.2s;
         }}
-        .preview-btn-large:hover {{
-            background: rgba(59, 130, 246, 0.2);
-            transform: translateY(-2px);
-        }}
-        .preview-btn-icon {{
-            font-size: 2rem;
-            margin-bottom: 0.5rem;
-        }}
-        .preview-btn-text {{
-            font-size: 0.875rem;
-            color: var(--text-secondary);
+        code {{
+            font-family: 'Fira Code', monospace !important;
+            font-size: 0.9rem !important;
         }}
     </style>
 </head>
 <body>
     <div class="preview-header">
-        <div>
+        <div class="preview-title-container">
             <div class="preview-title">{0}</div>
             <div class="preview-info">{1} bytes - {2}</div>
         </div>
-        <div class="preview-actions">
-            <a href="/?p={3}" class="preview-btn">Back to folder</a>
+        <div class="preview-controls">
+            <div class="view-toggle">
+                <button class="toggle-btn active" id="btn-rendered" onclick="switchView('rendered')">Document Text</button>
+                <button class="toggle-btn" id="btn-raw" onclick="switchView('raw')">View Raw Hex</button>
+            </div>
+            <div class="preview-actions">
+                <a href="/?p={3}" class="preview-btn">Back to folder</a>
+                <a href="/download?p={4}" class="preview-btn preview-btn-primary">Download</a>
+            </div>
         </div>
     </div>
-    <div class="preview-container">
-        <div class="preview-icon"></div>
-        <div class="preview-message">
-            This file type requires an external application to view.<br>
-            Please choose an option below:
+    
+    <div class="content-area">
+        <div class="view-pane active" id="pane-rendered">
+            <div class="{5}">
+{6}
+            </div>
         </div>
-        <div class="preview-actions-large">
-            <a href="/download?p={4}" class="preview-btn-large" download>
-                <div class="preview-btn-icon"></div>
-                <div class="preview-btn-text">Download and open with your default application</div>
-            </a>
+        <div class="view-pane" id="pane-raw">
+            <div class="code-container">
+                <pre><code class="language-plaintext">{7}</code></pre>
+            </div>
         </div>
     </div>
+
+    <script>
+        function switchView(view) {{
+            document.querySelectorAll('.toggle-btn').forEach(b => b.classList.remove('active'));
+            document.querySelectorAll('.view-pane').forEach(p => p.classList.remove('active'));
+            
+            if (view === 'rendered') {{
+                document.getElementById('btn-rendered').classList.add('active');
+                document.getElementById('pane-rendered').classList.add('active');
+            }} else {{
+                document.getElementById('btn-raw').classList.add('active');
+                document.getElementById('pane-raw').classList.add('active');
+            }}
+        }}
+    </script>
 </body>
 </html>"#,
         metadata.name,
         metadata.size,
         metadata.content_type,
-        Path::new(file_path).parent().unwrap_or(Path::new("/")).to_string_lossy(),
-        urlencoding::encode(file_path)
+        parent_path,
+        encoded_path,
+        if has_extracted { "reader-container" } else { "reader-container reader-unsupported" },
+        display_text,
+        hex_dump
     )
 }
 
@@ -2977,4 +3334,346 @@ fn render_3d_preview_page(metadata: &PreviewMetadata, file_path: &str) -> String
         file_path
     )
 }
+
+fn extract_docx_text(file_path: &str) -> Result<String, anyhow::Error> {
+    let file = std::fs::File::open(file_path)?;
+    let mut archive = zip::ZipArchive::new(file)?;
+    let mut xml_file = archive.by_name("word/document.xml")?;
+    let mut content = String::new();
+    xml_file.read_to_string(&mut content)?;
+    
+    // Strip XML tags to get raw text
+    let mut text = String::new();
+    let mut inside_tag = false;
+    for c in content.chars() {
+        if c == '<' {
+            inside_tag = true;
+        } else if c == '>' {
+            inside_tag = false;
+        } else if !inside_tag {
+            text.push(c);
+        }
+    }
+    
+    let text = text
+        .replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&apos;", "'");
+        
+    Ok(text)
+}
+
+fn extract_xlsx_text(file_path: &str) -> Result<String, anyhow::Error> {
+    let file = std::fs::File::open(file_path)?;
+    let mut archive = zip::ZipArchive::new(file)?;
+    let mut xml_file = archive.by_name("xl/sharedStrings.xml")?;
+    let mut content = String::new();
+    xml_file.read_to_string(&mut content)?;
+    
+    let mut text = String::new();
+    let mut inside_tag = false;
+    for c in content.chars() {
+        if c == '<' {
+            inside_tag = true;
+        } else if c == '>' {
+            inside_tag = false;
+        } else if !inside_tag {
+            text.push(c);
+        }
+    }
+    
+    let text = text
+        .replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&apos;", "'");
+        
+    Ok(text)
+}
+
+fn extract_pptx_text(file_path: &str) -> Result<String, anyhow::Error> {
+    let file = std::fs::File::open(file_path)?;
+    let mut archive = zip::ZipArchive::new(file)?;
+    let mut text = String::new();
+    
+    let mut slide_num = 1;
+    loop {
+        let slide_path = format!("ppt/slides/slide{}.xml", slide_num);
+        let mut xml_file = match archive.by_name(&slide_path) {
+            Ok(f) => f,
+            Err(_) => break,
+        };
+        
+        let mut content = String::new();
+        let _ = xml_file.read_to_string(&mut content);
+        
+        let mut slide_text = String::new();
+        let mut inside_tag = false;
+        for c in content.chars() {
+            if c == '<' {
+                inside_tag = true;
+            } else if c == '>' {
+                inside_tag = false;
+            } else if !inside_tag {
+                slide_text.push(c);
+            }
+        }
+        
+        text.push_str(&format!("\n--- Slide {} ---\n", slide_num));
+        text.push_str(&slide_text);
+        
+        slide_num += 1;
+    }
+    
+    let text = text
+        .replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&apos;", "'");
+        
+    if text.is_empty() {
+        return Err(anyhow::anyhow!("No slide content found"));
+    }
+        
+    Ok(text)
+}
+
+fn render_hex_dump(content: &[u8]) -> String {
+    let mut dump = String::new();
+    let limit = std::cmp::min(content.len(), 8192);
+    for (i, chunk) in content[..limit].chunks(16).enumerate() {
+        let offset = i * 16;
+        let hex: Vec<String> = chunk.iter().map(|b| format!("{:02X}", b)).collect();
+        let mut hex_str = hex.join(" ");
+        if chunk.len() < 16 {
+            let padding = (16 - chunk.len()) * 3;
+            hex_str.push_str(&" ".repeat(padding));
+        }
+        let ascii: String = chunk.iter().map(|&b| {
+            if b >= 32 && b <= 126 { b as char } else { '.' }
+        }).collect();
+        
+        dump.push_str(&format!("{:08X}  {:47}  |{}|\n", 
+            offset, hex_str, ascii));
+    }
+    if content.len() > limit {
+        dump.push_str(&format!("\n[File truncated - first {} bytes shown]", limit));
+    }
+    dump
+}
+
+fn render_html_preview_page(metadata: &PreviewMetadata, file_path: &str, content: &[u8]) -> String {
+    let raw_code = match String::from_utf8(content.to_vec()) {
+        Ok(s) => s,
+        Err(_) => "Binary content / Invalid UTF-8".to_string()
+    };
+    let parent_path = Path::new(file_path).parent().unwrap_or(Path::new("/")).to_string_lossy();
+    let encoded_path = urlencoding::encode(file_path);
+    
+    format!(r#"<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HTML Preview: {0}</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.7.0/styles/github-dark.min.css" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.7.0/highlight.min.js"></script>
+    <style>
+        :root {{
+            --primary: #3b82f6;
+            --bg: #0f172a;
+            --card-bg: #1e293b;
+            --border: #334155;
+            --text: #f8fafc;
+            --text-secondary: #94a3b8;
+        }}
+        body {{
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Inter', sans-serif;
+            margin: 0;
+            padding: 0;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }}
+        .preview-header {{
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: var(--card-bg);
+            border-bottom: 1px solid var(--border);
+            padding: 0.75rem 1.5rem;
+            z-index: 10;
+        }}
+        .preview-title-container {{
+            display: flex;
+            flex-direction: column;
+        }}
+        .preview-title {{
+            font-size: 1.1rem;
+            font-weight: 600;
+        }}
+        .preview-info {{
+            color: var(--text-secondary);
+            font-size: 0.75rem;
+            margin-top: 0.15rem;
+        }}
+        .preview-controls {{
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }}
+        .view-toggle {{
+            display: flex;
+            background: rgba(0, 0, 0, 0.25);
+            border: 1px solid var(--border);
+            border-radius: 0.5rem;
+            padding: 0.25rem;
+        }}
+        .toggle-btn {{
+            background: transparent;
+            border: none;
+            color: var(--text-secondary);
+            padding: 0.35rem 1rem;
+            border-radius: 0.375rem;
+            font-size: 0.85rem;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s;
+        }}
+        .toggle-btn.active {{
+            background: var(--primary);
+            color: white;
+        }}
+        .preview-actions {{
+            display: flex;
+            gap: 0.5rem;
+        }}
+        .preview-btn {{
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--border);
+            color: var(--text);
+            text-decoration: none;
+            padding: 0.4rem 0.85rem;
+            border-radius: 0.375rem;
+            font-size: 0.85rem;
+            font-weight: 500;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+            cursor: pointer;
+            transition: all 0.2s;
+        }}
+        .preview-btn:hover {{
+            background: rgba(255, 255, 255, 0.1);
+        }}
+        .preview-btn-primary {{
+            background: var(--primary);
+            border-color: var(--primary);
+        }}
+        .preview-btn-primary:hover {{
+            background: #2563eb;
+        }}
+        .content-area {{
+            flex: 1;
+            position: relative;
+            width: 100%;
+            height: calc(100vh - 60px);
+        }}
+        .view-pane {{
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: none;
+        }}
+        .view-pane.active {{
+            display: block;
+        }}
+        iframe {{
+            width: 100%;
+            height: 100%;
+            border: none;
+            background: white;
+        }}
+        .code-container {{
+            background: #1e1e1e;
+            height: 100%;
+            overflow: auto;
+            margin: 0;
+        }}
+        pre {{
+            margin: 0;
+            padding: 1.5rem;
+        }}
+        code {{
+            font-family: 'Fira Code', monospace !important;
+            font-size: 0.9rem !important;
+        }}
+    </style>
+</head>
+<body>
+    <div class="preview-header">
+        <div class="preview-title-container">
+            <div class="preview-title">{0}</div>
+            <div class="preview-info">{1} bytes - {2}</div>
+        </div>
+        <div class="preview-controls">
+            <div class="view-toggle">
+                <button class="toggle-btn active" id="btn-rendered" onclick="switchView('rendered')">Rendered Page</button>
+                <button class="toggle-btn" id="btn-raw" onclick="switchView('raw')">View Raw Code</button>
+            </div>
+            <div class="preview-actions">
+                <a href="/?p={3}" class="preview-btn">Back to folder</a>
+                <a href="/download?p={4}" class="preview-btn preview-btn-primary">Download</a>
+            </div>
+        </div>
+    </div>
+    
+    <div class="content-area">
+        <div class="view-pane active" id="pane-rendered">
+            <iframe src="/raw?p={4}" sandbox="allow-same-origin allow-scripts allow-forms"></iframe>
+        </div>
+        <div class="view-pane" id="pane-raw">
+            <div class="code-container">
+                <pre><code class="language-html">{5}</code></pre>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        hljs.highlightAll();
+        
+        function switchView(view) {{
+            document.querySelectorAll('.toggle-btn').forEach(b => b.classList.remove('active'));
+            document.querySelectorAll('.view-pane').forEach(p => p.classList.remove('active'));
+            
+            if (view === 'rendered') {{
+                document.getElementById('btn-rendered').classList.add('active');
+                document.getElementById('pane-rendered').classList.add('active');
+            }} else {{
+                document.getElementById('btn-raw').classList.add('active');
+                document.getElementById('pane-raw').classList.add('active');
+            }}
+        }}
+    </script>
+</body>
+</html>"#,
+        metadata.name,
+        metadata.size,
+        metadata.content_type,
+        parent_path,
+        encoded_path,
+        htmlescape::encode_minimal(&raw_code)
+    )
+}
+
 

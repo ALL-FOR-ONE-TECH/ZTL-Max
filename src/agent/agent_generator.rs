@@ -231,7 +231,7 @@ impl PolymorphicEngine {
     /// Generate random padding bytes
     fn generate_padding(size: usize) -> Vec<u8> {
         let mut rng = rand::thread_rng();
-        (0..size).map(|_| rng.gen()).collect()
+        (0..size).map(|_| rng.gen::<u8>()).collect()
     }
 
     /// Generate a random XOR key

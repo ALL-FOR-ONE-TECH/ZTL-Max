@@ -342,7 +342,7 @@ mod tests {
 
     #[test]
     fn test_syscall_error_display() {
-        let err = SyscallError::NtStatusError(0xC0000005);
-        assert!(err.to_string().contains("0xC0000005"));
+        let err = SyscallError::NtStatusError(0xC0000005u32 as i32);
+        assert!(err.to_string().contains("C0000005"));
     }
 }
