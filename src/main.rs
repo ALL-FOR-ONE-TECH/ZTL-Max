@@ -361,8 +361,21 @@ async fn main() -> std::io::Result<()> {
                 web::resource("/call/{room_id}")
                     .route(web::get().to(mobile_calls::call_page::call_room))
             )
+            // Messenger routes
             .service(messager::chat_viewer_page)
+            .service(messager::inbox_page)
+            .service(messager::chat_join_page)
+            .service(messager::list_chats_api)
+            .service(messager::create_chat_api)
+            .service(messager::generate_invite_api)
+            .service(messager::chat_check_api)
+            .service(messager::guest_save_chat_api)
+            .service(messager::host_save_conv_api)
+            .service(messager::get_chat_raw_api)
+            .service(messager::heartbeat_api)
+            .service(messager::presence_api)
     })
+
     .bind(&server_address)?
     .run();
 

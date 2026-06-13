@@ -44,86 +44,114 @@ pub async fn ws_call_handler(
 
         tokio::pin!(stream);
 
-        // Defer slot assignment until client sends a valid "join" message
-        while let Some(msg_res) = stream.next().await {
-            match msg_res {
-                Ok(Message::Text(text)) => {
-                    if let Ok(val) = serde_json::from_str::<serde_json::Value>(&text) {
-                        if val["type"] == "join" {
-                            let name = val["name"].as_str().unwrap_or("Guest").to_string();
-                            let password = val["password"].as_str().map(|s| s.to_string());
+        // --- Pre-auth phase: wait up to 30s for a valid "join" message ---
+        // BUG-C1 FIX: loop instead of returning on bad frames;
+        // any non-join message is silently ignored until a valid join arrives or timeout fires.
+        let join_result = tokio::time::timeout(Duration::from_secs(30), async {
+            loop {
+                match stream.next().await {
+                    Some(Ok(Message::Text(text))) => {
+                        if let Ok(val) = serde_json::from_str::<serde_json::Value>(&text) {
+                            if val["type"] == "join" {
+                                let name = val["name"].as_str().unwrap_or("Guest").to_string();
+                                let password = val["password"].as_str().map(|s| s.to_string());
 
-                            let mut map = rooms.write().await;
-                            if let Some(room) = map.get_mut(&room_id) {
-                                // Check password if room is private
-                                if room.is_private {
-                                    if let Some(ref expected_pwd) = room.password {
-                                        if password.as_ref() != Some(expected_pwd) {
-                                            let _ = session.text(r#"{"type":"error", "message":"Incorrect password"}"#).await;
-                                            return;
+                                let mut map = rooms.write().await;
+                                if let Some(room) = map.get_mut(&room_id) {
+                                    // Check password if room is private
+                                    if room.is_private {
+                                        if let Some(ref expected_pwd) = room.password {
+                                            if password.as_ref() != Some(expected_pwd) {
+                                                return Err("Incorrect password".to_string());
+                                            }
                                         }
                                     }
-                                }
 
-                                // Find empty slot
-                                for i in 0..2 {
-                                    if room.peers[i].is_none() {
-                                        room.peers[i] = Some(tx.clone());
-                                        my_slot = Some(i);
-                                        room.peer_names[i] = Some(name.clone());
-                                        break;
+                                    // Find empty slot
+                                    let mut slot_found = false;
+                                    for i in 0..2 {
+                                        if room.peers[i].is_none() {
+                                            room.peers[i] = Some(tx.clone());
+                                            my_slot = Some(i);
+                                            room.peer_names[i] = Some(name.clone());
+                                            slot_found = true;
+                                            break;
+                                        }
                                     }
-                                }
 
-                                if my_slot.is_none() {
-                                    let _ = session.text(r#"{"type":"error", "message":"Room is full"}"#).await;
-                                    return;
-                                }
+                                    if !slot_found {
+                                        return Err("Room is full".to_string());
+                                    }
 
-                                authenticated = true;
-                                room.last_activity = Instant::now();
-
-                                let other = (my_slot.unwrap() + 1) % 2;
-                                let response_msg = serde_json::json!({
-                                    "type": "joined",
-                                    "slot": my_slot.unwrap(),
-                                    "peerNames": [
+                                    room.last_activity = Instant::now();
+                                    return Ok((name, my_slot.unwrap(), [
                                         room.peer_names[0].clone(),
-                                        room.peer_names[1].clone()
-                                    ]
-                                }).to_string();
-                                let _ = session.text(response_msg).await;
-
-                                // Notify the other peer if connected
-                                if let Some(ref other_tx) = room.peers[other] {
-                                    let notify_msg = serde_json::json!({
-                                        "type": "peer-joined",
-                                        "name": name.clone(),
-                                        "slot": my_slot.unwrap()
-                                    }).to_string();
-                                    let _ = other_tx.send(notify_msg).await;
+                                        room.peer_names[1].clone(),
+                                    ]));
+                                } else {
+                                    return Err("Room does not exist".to_string());
                                 }
-                                break;
-                            } else {
-                                let _ = session.text(r#"{"type":"error", "message":"Room does not exist"}"#).await;
-                                return;
                             }
+                            // Not a join message — silently ignore and keep waiting
+                        }
+                        // Invalid JSON — silently ignore and keep waiting
+                    }
+                    Some(Ok(Message::Ping(bytes))) => {
+                        // Respond to ping during pre-auth as well
+                        let _ = session.pong(&bytes).await;
+                    }
+                    Some(Ok(Message::Close(_))) | None => {
+                        return Err("Client disconnected before joining".to_string());
+                    }
+                    _ => { /* ignore binary / other frames */ }
+                }
+            }
+        }).await;
+
+        match join_result {
+            Ok(Ok((name, slot, peer_names))) => {
+                // Send joined confirmation
+                let response_msg = serde_json::json!({
+                    "type": "joined",
+                    "slot": slot,
+                    "peerNames": peer_names
+                }).to_string();
+                let _ = session.text(response_msg).await;
+
+                // Notify the other peer if connected
+                {
+                    let map = rooms.read().await;
+                    if let Some(room) = map.get(&room_id) {
+                        let other = (slot + 1) % 2;
+                        if let Some(ref other_tx) = room.peers[other] {
+                            let notify_msg = serde_json::json!({
+                                "type": "peer-joined",
+                                "name": name,
+                                "slot": slot
+                            }).to_string();
+                            let _ = other_tx.send(notify_msg).await;
                         }
                     }
-                    let _ = session.text(r#"{"type":"error", "message":"Invalid join request"}"#).await;
-                    return;
                 }
-                Ok(Message::Ping(bytes)) => {
-                    let _ = session.pong(&bytes).await;
-                }
-                Ok(Message::Close(_)) => return,
-                _ => {}
+
+                authenticated = true;
+            }
+            Ok(Err(reason)) => {
+                let err_msg = serde_json::json!({"type": "error", "message": reason}).to_string();
+                let _ = session.text(err_msg).await;
+                return;
+            }
+            Err(_timeout) => {
+                let _ = session.text(r#"{"type":"error","message":"Join timeout"}"#).await;
+                return;
             }
         }
 
         if !authenticated || my_slot.is_none() {
             return;
         }
+
+        let my_slot = my_slot.unwrap();
 
         // Process message stream after authentication
         let mut rx = rx;
@@ -144,11 +172,9 @@ pub async fn ws_call_handler(
                         Some(Ok(Message::Text(text))) => {
                             let mut map = rooms.write().await;
                             if let Some(room) = map.get_mut(&room_id) {
-                                if let Some(my) = my_slot {
-                                    let other = (my + 1) % 2;
-                                    if let Some(ref other_tx) = room.peers[other] {
-                                        let _ = other_tx.send(text.to_string()).await;
-                                    }
+                                let other = (my_slot + 1) % 2;
+                                if let Some(ref other_tx) = room.peers[other] {
+                                    let _ = other_tx.send(text.to_string()).await;
                                 }
                                 room.last_activity = Instant::now();
                             }
@@ -166,18 +192,18 @@ pub async fn ws_call_handler(
         // Cleanup on disconnect
         let mut map = rooms.write().await;
         if let Some(room) = map.get_mut(&room_id) {
-            if let Some(slot) = my_slot {
-                room.peers[slot] = None;
-                room.peer_names[slot] = None;
-                let other = (slot + 1) % 2;
-                if let Some(ref other_tx) = room.peers[other] {
-                    let notify_msg = serde_json::json!({
-                        "type": "peer-left",
-                        "slot": slot
-                    }).to_string();
-                    let _ = other_tx.send(notify_msg).await;
-                }
+            room.peers[my_slot] = None;
+            room.peer_names[my_slot] = None;
+            let other = (my_slot + 1) % 2;
+            if let Some(ref other_tx) = room.peers[other] {
+                let notify_msg = serde_json::json!({
+                    "type": "peer-left",
+                    "slot": my_slot
+                }).to_string();
+                let _ = other_tx.send(notify_msg).await;
             }
+        }
+        if let Some(room) = map.get(&room_id) {
             if room.peers.iter().all(|p| p.is_none()) {
                 map.remove(&room_id);
             }
@@ -194,8 +220,21 @@ pub async fn room_janitor(rooms: RoomMap) {
         let mut map = rooms.write().await;
         let before = map.len();
         map.retain(|_, room| {
-            room.peers.iter().any(|p| p.is_some())
-                || room.last_activity.elapsed() < Duration::from_secs(1800)
+            let any_peer = room.peers.iter().any(|p| p.is_some());
+            let both_joined_ever = room.peer_names.iter().any(|n| n.is_some());
+            let elapsed = room.last_activity.elapsed();
+
+            // BUG-C5 FIX: Remove rooms where:
+            // - no peers connected at all (stale)
+            // - OR: only 1 peer ever joined and >5 min has passed (caller hung up waiting)
+            // - OR: inactive for >30 min regardless
+            if !any_peer {
+                return false; // all disconnected, clean up
+            }
+            if !both_joined_ever && elapsed > Duration::from_secs(300) {
+                return false; // host waiting >5 min, no guest joined
+            }
+            elapsed < Duration::from_secs(1800) // 30 min max inactivity
         });
         let removed = before - map.len();
         if removed > 0 {

@@ -21,15 +21,33 @@ pub async fn call_room(
     config: web::Data<std::sync::Arc<crate::core::config::Config>>,
 ) -> HttpResponse {
     let room_id = path.into_inner();
+
+    // BUG-C2 FIX: Auto-create the room if the host is the first to visit the URL.
+    // Previously rooms had to be pre-created via POST /api/call/create.
+    // Now: first visitor (host) gets slot 0 automatically.
+    {
+        let mut rooms_map = rooms.write().await;
+        if !rooms_map.contains_key(&room_id) {
+            rooms_map.insert(room_id.clone(), CallRoom {
+                peers: [None, None],
+                created_at: Instant::now(),
+                last_activity: Instant::now(),
+                is_private: false,
+                password: None,
+                peer_names: [None, None],
+            });
+            log::info!("Auto-created call room: {}", room_id);
+        }
+    }
+
     let rooms_map = rooms.read().await;
-    
     let (room_exists, is_private) = if let Some(room) = rooms_map.get(&room_id) {
         (true, room.is_private)
     } else {
         (false, false)
     };
 
-    let template = CallTemplate { 
+    let template = CallTemplate {
         room_id,
         turn_url: config.turn_url.clone(),
         turn_username: config.turn_username.clone(),
@@ -47,6 +65,7 @@ pub async fn call_room(
         }
     }
 }
+
 
 pub async fn new_call() -> HttpResponse {
     let room_id = create_room_id();

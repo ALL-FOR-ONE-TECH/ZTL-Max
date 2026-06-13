@@ -817,9 +817,17 @@
         let is1to1Mode = true; // default 1-on-1 mode
         let activeBuilderTab = "1to1";
         let savedPasswordInMemory = "";
-        let lastModifiedCache = null;
         let pollIntervalId = null;
         let objectUrlCache = {};
+        let saveDebounceTimer = null;
+
+        // --- Identity System (BUG-6 FIX) ---
+        // myIdentity = the name THIS user sends messages as — locked at join time
+        // For host: senders[0]. For guest: their display_name from the invite token.
+        let myIdentity = null;       // e.g. "Gowtham" or "Bob"
+        let myParticipantToken = null; // guest's invite token (null for host)
+        let myConversationId = null;   // UUID of the conversation
+        let lastKnownFileSize = 0;     // for size-based polling (BUG-3 FIX)
 
         function getOrCreateObjectUrl(path, blob) {
             if (objectUrlCache[path]) {
@@ -842,9 +850,10 @@
         }
 
         function startPolling() {
-            if (!pollIntervalId && isViewerMode && chatFileUrl && savedPasswordInMemory) {
-                pollIntervalId = setInterval(pollForUpdates, 5000);
-                console.log("Sync polling started");
+            if (!pollIntervalId && isViewerMode && savedPasswordInMemory && myConversationId) {
+                // BUG-3 FIX: poll /api/chat/check (size-based) instead of Last-Modified
+                pollIntervalId = setInterval(pollForUpdates, 3000);
+                console.log("Sync polling started (size-based)");
             }
         }
 
@@ -1054,14 +1063,28 @@
             const urlParams = new URLSearchParams(window.location.search);
             const filePath = urlParams.get('file');
             const shareToken = urlParams.get('share_token');
+            const convId = urlParams.get('conv');
+            const participantToken = urlParams.get('tok');  // guest invite token
             
             // Also check for shared file links loaded directly
             const isSharedFilePage = window.location.pathname.startsWith('/s/');
-            
-            if (filePath || shareToken || isSharedFilePage) {
+            const isJoinPage = window.location.pathname === '/chat/join';
+
+            if (convId || participantToken || filePath || shareToken || isSharedFilePage) {
                 isViewerMode = true;
-                // Determine raw file path URL
-                if (shareToken) {
+
+                if (convId) {
+                    // New conversation-ID based URL (inbox and join flow)
+                    myConversationId = convId;
+                    if (participantToken) {
+                        // Guest joining via invite
+                        myParticipantToken = participantToken;
+                        // Display name from URL or default
+                        myIdentity = urlParams.get('name') || 'Guest';
+                    }
+                    // chatFileUrl not needed — we use /api/chat/raw and /api/chat/save-sync
+                    chatFileUrl = null;
+                } else if (shareToken) {
                     const pParam = urlParams.get('p') || '';
                     chatFileUrl = `/s/${shareToken}/raw?p=${encodeURIComponent(pParam)}`;
                 } else if (isSharedFilePage) {
@@ -1611,13 +1634,15 @@
                 document.querySelectorAll('audio').forEach(otherAudio => {
                     if (otherAudio.id !== audio.id && !otherAudio.paused) {
                         otherAudio.pause();
-                        const otherId = otherAudio.id.split('_')[1];
+                        // BUG-C4 FIX: was split('_')[1] → returned "msg" not full id
+                        const otherId = otherAudio.id.replace('audio_', '');
                         const otherPlayBtn = document.getElementById(`playbtn_${otherId}`);
                         if (otherPlayBtn) otherPlayBtn.innerHTML = '<i class="fa-solid fa-play"></i>';
                         const otherWave = document.getElementById(`wave_${otherId}`);
                         if (otherWave) otherWave.classList.remove('playing');
                     }
                 });
+
 
                 if (audio.paused) {
                     audio.play();
@@ -2017,23 +2042,31 @@
                     badge.className = "chat-security-badge";
                     badge.innerHTML = '<i class="fa-solid fa-lock-open"></i> Decrypted';
 
-                    // Populate Viewer speak-as dropdown
-                    const sel = document.getElementById('viewerActiveSender');
-                    sel.innerHTML = '';
-                    senders.forEach(s => {
-                        const opt = document.createElement('option');
-                        opt.value = s;
-                        opt.innerText = s;
-                        sel.appendChild(opt);
-                    });
+                    // ── Identity Assignment (BUG-6 FIX) ──
+                    // Lock the sender identity based on how this user opened the chat.
+                    // myIdentity is set to participant name from invite token (for guests)
+                    // or senders[0] (for host opening their own chat).
+                    if (!myIdentity) {
+                        const urlParams2 = new URLSearchParams(window.location.search);
+                        const isShared = window.location.pathname.startsWith('/s/') || urlParams2.get('share_token') || myParticipantToken;
+                        if (isShared && senders.length > 1) {
+                            myIdentity = senders[1]; // guest is second sender
+                        } else {
+                            myIdentity = senders[0]; // host is always first
+                        }
+                    }
 
-                    // Guess active identity
-                    const urlParams = new URLSearchParams(window.location.search);
-                    const isShared = window.location.pathname.startsWith('/s/') || urlParams.get('share_token');
-                    if (isShared && senders.length > 1) {
-                        sel.value = senders[1]; // guest speaks by default
-                    } else if (senders.length > 0) {
-                        sel.value = senders[0]; // host speaks
+                    // Hide the sender dropdown — identity is now locked (BUG-6 FIX)
+                    const sel = document.getElementById('viewerActiveSender');
+                    if (sel) sel.closest('.select-wrapper, .sender-select-row, [data-sender-select]')?.style?.setProperty('display', 'none');
+                    // Also hide the select itself if no wrapper
+                    if (sel) sel.style.display = 'none';
+
+                    // Show identity badge instead
+                    const identityBadge = document.getElementById('viewerIdentityBadge');
+                    if (identityBadge) {
+                        identityBadge.textContent = `You are: ${myIdentity}`;
+                        identityBadge.style.display = 'inline-flex';
                     }
 
                     // Show the input bar
@@ -2052,8 +2085,8 @@
                         }
                     });
 
-                    // Set up initial modified time cache
-                    lastModifiedCache = await getFileLastModified();
+                    // BUG-3 FIX: initialize size-based polling (replaces Last-Modified cache)
+                    // For conv-ID flow, lastKnownFileSize is set after first download
 
                     // Close modal
                     modal.style.display = 'none';
@@ -2061,9 +2094,10 @@
 
                     // Render messages
                     renderViewerMessages();
-                    
-                    // Start sync polling
+
+                    // Start sync polling (BUG-3 FIX: now size-based via /api/chat/check)
                     startPolling();
+
                 } catch (err) {
                     console.error(err);
                     submitBtn.disabled = false;
@@ -2135,16 +2169,19 @@
         async function sendViewerMessage() {
             const textInput = document.getElementById('viewerMsgText');
             const content = textInput.value.trim();
-            const sender = document.getElementById('viewerActiveSender').value;
-            
+
+            // BUG-6 FIX: use locked myIdentity instead of the dropdown
+            // The dropdown is now hidden; identity is locked from invite token / session
+            const sender = myIdentity || (senders.length > 0 ? senders[0] : 'User');
+
             if (!content && !pendingAttachment) return;
-            
+
             const message = {
                 id: `msg_${Date.now()}`,
                 sender: sender,
                 timestamp: new Date().toISOString()
             };
-            
+
             if (pendingAttachment) {
                 message.type = pendingAttachment.type;
                 message.content = pendingAttachment.name;
@@ -2155,14 +2192,17 @@
                 message.type = "text";
                 message.content = content;
             }
-            
+
             messages.push(message);
             textInput.value = '';
-            
+
             renderViewerMessages();
             updateViewerMetaText();
-            await saveChatToServer();
+
+            // BUG-11 FIX: use debounced save to prevent parallel encrypt+upload storms
+            scheduleSave();
         }
+
 
         function updateViewerMetaText() {
             const header = document.getElementById('viewerChatMeta');
@@ -2187,9 +2227,11 @@
 
             messages.forEach((msg) => {
                 const row = document.createElement('div');
-                const isOutgoing = msg.sender === senders[0];
+                // BUG-2 FIX: direction based on myIdentity (locked at join), not always senders[0]
+                const effectiveMe = myIdentity || senders[0];
+                const isOutgoing = msg.sender === effectiveMe;
                 row.className = `message-row ${isOutgoing ? 'outgoing' : 'incoming'}`;
-                
+
                 const initials = msg.sender.substring(0, 2).toUpperCase();
                 const color = getSenderColor(msg.sender);
                 
@@ -2231,108 +2273,167 @@
             container.scrollTop = container.scrollHeight;
         }
 
-        // --- Autosave and Polling System ---
-        async function getFileLastModified() {
+        // ─── Shared container builder (BUG-7 FIX: extracted from 3 duplicate copies) ──
+
+        async function buildAndEncryptContainer(password) {
+            const zip = new JSZip();
+            const manifest = {
+                version: '2',
+                created: chatCreated,
+                title: chatTitle,
+                senders: senders,
+                messages: messages.map(m => ({
+                    id: m.id,
+                    sender: m.sender,
+                    type: m.type,
+                    content: m.content,
+                    caption: m.caption,
+                    timestamp: m.timestamp
+                }))
+            };
+            zip.file("manifest.json", JSON.stringify(manifest, null, 2));
+            const mediaFolder = zip.folder("media");
+            for (let path in mediaFiles) {
+                mediaFolder.file(path.replace("media/", ""), mediaFiles[path]);
+            }
+            const zipBytes = await zip.generateAsync({ type: "arraybuffer" });
+            return encryptContainer(zipBytes, password);
+        }
+
+        // ─── BUG-3 FIX: Size-based polling via /api/chat/check ─────────────────────────
+        // Replaces broken Last-Modified header check (Actix never sends it).
+
+        async function pollForUpdates() {
+            if (!isViewerMode || !savedPasswordInMemory) return;
+
+            // New conv-ID based flow
+            if (myConversationId) {
+                try {
+                    const headers = {};
+                    if (myParticipantToken) {
+                        headers['X-Participant-Token'] = myParticipantToken;
+                    }
+                    const res = await fetch(
+                        `/api/chat/check?conv=${encodeURIComponent(myConversationId)}&count=${lastKnownFileSize}`,
+                        { headers }
+                    );
+                    if (!res.ok) return;
+                    const data = await res.json();
+                    if (data.has_new && data.size_bytes !== lastKnownFileSize) {
+                        lastKnownFileSize = data.size_bytes;
+                        await downloadAndUpdateChat();
+                    }
+                } catch (e) {
+                    // Server may be temporarily unreachable (ngrok restart) — try recovery
+                    await checkResilientTunnel();
+                }
+                return;
+            }
+
+            // Legacy file-path based flow: use head + size check
+            if (!chatFileUrl) return;
             try {
                 const res = await fetch(chatFileUrl, { method: 'HEAD' }).catch(async (e) => {
                     await checkResilientTunnel();
                     throw e;
                 });
-                return res.headers.get('Last-Modified') || res.headers.get('ETag');
+                // Use Content-Length as a size proxy if available
+                const size = parseInt(res.headers.get('Content-Length') || '0');
+                if (size && size !== lastKnownFileSize) {
+                    lastKnownFileSize = size;
+                    await downloadAndUpdateChat();
+                }
             } catch (e) {
-                return null;
-            }
-        }
-
-        async function pollForUpdates() {
-            if (!isViewerMode || !chatFileUrl || !savedPasswordInMemory) return;
-            
-            const currentMod = await getFileLastModified();
-            if (currentMod && currentMod !== lastModifiedCache) {
-                lastModifiedCache = currentMod;
-                await downloadAndUpdateChat();
+                // silent
             }
         }
 
         async function downloadAndUpdateChat() {
             try {
-                const response = await fetch(chatFileUrl);
+                let response;
+                if (myConversationId) {
+                    // New API: conv-ID based download
+                    const headers = {};
+                    if (myParticipantToken) headers['X-Participant-Token'] = myParticipantToken;
+                    response = await fetch(
+                        `/api/chat/raw?conv=${encodeURIComponent(myConversationId)}`,
+                        { headers }
+                    );
+                } else if (chatFileUrl) {
+                    response = await fetch(chatFileUrl);
+                } else {
+                    return;
+                }
+
                 if (!response.ok) return;
-                
+
                 const containerBuffer = await response.arrayBuffer();
                 const decryptedZipBytes = await decryptContainer(containerBuffer, savedPasswordInMemory);
                 const zip = await JSZip.loadAsync(decryptedZipBytes);
-                
+
                 const manifestFile = zip.file("manifest.json");
                 if (!manifestFile) return;
-                
+
                 const manifestText = await manifestFile.async("string");
                 const manifest = JSON.parse(manifestText);
-                
+
                 const oldMessagesLen = messages.length;
                 messages = manifest.messages || [];
-                
-                // Fetch any new media items
+
+                // Load any new media
                 for (let msg of messages) {
-                    if (msg.type === 'image' || msg.type === 'audio') {
-                        if (!mediaFiles[msg.content]) {
-                            const zipFile = zip.file(msg.content);
-                            if (zipFile) {
-                                const fileBlob = await zipFile.async("blob");
-                                mediaFiles[msg.content] = fileBlob;
-                            }
+                    if ((msg.type === 'image' || msg.type === 'audio') && !mediaFiles[msg.content]) {
+                        const zipFile = zip.file(msg.content);
+                        if (zipFile) {
+                            mediaFiles[msg.content] = await zipFile.async("blob");
                         }
                     }
                 }
-                
+
                 renderViewerMessages();
                 updateViewerMetaText();
                 if (messages.length > oldMessagesLen) {
-                    showToast("Conversation updated!");
+                    showToast(`${messages.length - oldMessagesLen} new message(s)!`);
                 }
             } catch (e) {
-                console.error("Failed to sync new updates: ", e);
+                console.error("Failed to sync updates:", e);
             }
+        }
+
+        // ─── BUG-1 FIX + BUG-11 FIX: Guest-compatible save with debounce ────────────
+
+        function scheduleSave() {
+            // BUG-11 FIX: 1s debounce to prevent parallel encrypt+upload storms
+            if (saveDebounceTimer) clearTimeout(saveDebounceTimer);
+            saveDebounceTimer = setTimeout(saveChatToServer, 1000);
         }
 
         async function saveChatToServer() {
             if (!savedPasswordInMemory) return;
-            
+
             try {
-                const zip = new JSZip();
-                
-                const manifest = {
-                    created: chatCreated,
-                    title: chatTitle,
-                    senders: senders,
-                    messages: messages.map(m => ({
-                        id: m.id,
-                        sender: m.sender,
-                        type: m.type,
-                        content: m.content,
-                        caption: m.caption,
-                        timestamp: m.timestamp
-                    }))
-                };
-                zip.file("manifest.json", JSON.stringify(manifest, null, 2));
+                const encryptedContainer = await buildAndEncryptContainer(savedPasswordInMemory);
 
-                const mediaFolder = zip.folder("media");
-                for (let path in mediaFiles) {
-                    const filename = path.replace("media/", "");
-                    mediaFolder.file(filename, mediaFiles[path]);
-                }
-
-                const zipArrayBuffer = await zip.generateAsync({type: "arraybuffer"});
-                const encryptedContainer = await encryptContainer(zipArrayBuffer, savedPasswordInMemory);
-                
-                // Build exact sync upload URL
                 let saveUrl = "";
                 const urlParams = new URLSearchParams(window.location.search);
                 const filePath = urlParams.get('file');
                 const shareToken = urlParams.get('share_token');
                 const isSharedFilePage = window.location.pathname.startsWith('/s/');
 
-                if (shareToken) {
+                const headers = {};
+
+                if (myConversationId) {
+                    // BUG-1 FIX: guests use /api/chat/save-sync with X-Participant-Token header
+                    // hosts use /api/chat/save-conv (auth cookie)
+                    if (myParticipantToken) {
+                        // GUEST path
+                        saveUrl = `/api/chat/save-sync?conv=${encodeURIComponent(myConversationId)}`;
+                        headers['X-Participant-Token'] = myParticipantToken;
+                    } else {
+                        // HOST path
+                        saveUrl = `/api/chat/save-conv?conv=${encodeURIComponent(myConversationId)}`;
+                    }
+                } else if (shareToken) {
                     const pParam = urlParams.get('p') || '';
                     saveUrl = `/s/${shareToken}/save?p=${encodeURIComponent(pParam)}`;
                 } else if (isSharedFilePage) {
@@ -2342,25 +2443,62 @@
                 } else if (filePath) {
                     saveUrl = `/api/chat/save?p=${encodeURIComponent(filePath)}`;
                 } else {
-                    return; // Local file created but not yet on server
+                    return;
                 }
 
                 const res = await fetch(saveUrl, {
                     method: 'POST',
+                    headers,
                     body: encryptedContainer
                 });
-                
+
                 if (!res.ok) {
                     throw new Error(`Server returned HTTP ${res.status}`);
                 }
-                
-                // Update local time cache to prevent double-polling
-                lastModifiedCache = await getFileLastModified();
+
+                // Update local size cache so poll doesn't re-download immediately
+                const newSize = new Uint8Array(encryptedContainer).byteLength;
+                lastKnownFileSize = newSize;
+
             } catch (err) {
-                console.error("Autosave failed: ", err);
-                showToast("Failed to sync chat to server: " + err.message, true);
+                console.error("Autosave failed:", err);
+                showToast("Failed to sync: " + err.message, true);
             }
         }
+
+        // ─── Ngrok Resilient Tunnel Notification (survives URL changes) ─────────────
+        // When the server's ngrok URL changes:
+        // 1. Rust publishes new URL to kvdb.io keyed by the share token / participant token
+        // 2. On fetch failure, we check kvdb.io for a new URL and redirect
+        // 3. Guest's tab auto-reconnects without needing a new invite link
+
+        async function checkResilientTunnel() {
+            const urlParams = new URLSearchParams(window.location.search);
+            let stableToken = urlParams.get('share_token') || myParticipantToken;
+            if (!stableToken && window.location.pathname.startsWith('/s/')) {
+                stableToken = window.location.pathname.split('/')[2];
+            }
+            if (!stableToken) return;
+
+            try {
+                const hashHex = await sha256(stableToken);
+                const kvUrl = `https://kvdb.io/ztlsync_9a8f2c/${hashHex}`;
+                const res = await fetch(kvUrl);
+                if (res.ok) {
+                    const newTunnelUrl = (await res.text()).trim();
+                    if (newTunnelUrl && !newTunnelUrl.includes(window.location.host)) {
+                        const newOrigin = newTunnelUrl.replace(/\/$/, '');
+                        const newLocation = newOrigin + window.location.pathname + window.location.search;
+                        console.log("Ngrok tunnel changed! Auto-reconnecting to:", newLocation);
+                        showToast("Connection restored — reconnecting...");
+                        setTimeout(() => window.location.replace(newLocation), 1200);
+                    }
+                }
+            } catch (e) {
+                console.warn("Tunnel lookup failed:", e);
+            }
+        }
+
     </script>
 </body>
 </html>
