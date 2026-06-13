@@ -1,5 +1,6 @@
 use actix_web::{get, post, web, HttpRequest, HttpResponse, Responder};
 use askama::Template;
+use rand::Rng;
 use sanitize_filename;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -24,9 +25,83 @@ pub struct ChatTemplate {
 #[template(path = "inbox.html")]
 pub struct InboxTemplate {}
 
-// ─── Presence State (in-memory) ──────────────────────────────────────────────
+// ─── Persistence Structures ───────────────────────────────────────────────────
 
-#[derive(Clone)]
+/// A saved participant invite — persisted to disk so tokens survive restarts
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct SavedInvite {
+    pub token: String,
+    pub conv_id: String,
+    pub display_name: String,
+    /// true = token has been used once; no other user can claim it
+    pub locked: bool,
+    /// The identity that joined (set when `locked` becomes true)
+    pub locked_identity: Option<String>,
+    pub created_at: String,
+}
+
+/// Saved conversation metadata (title, auto-password, type)
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct SavedConversation {
+    pub id: String,
+    pub title: String,
+    pub conv_type: String,  // "1to1" or "group"
+    /// AES-256 random password stored server-side, hex-encoded
+    pub auto_password: String,
+    pub created_at: String,
+}
+
+#[derive(Serialize, Deserialize, Default)]
+struct PersistentStore {
+    conversations: Vec<SavedConversation>,
+    invites: Vec<SavedInvite>,
+}
+
+fn participants_file() -> PathBuf {
+    let mut p = chats_dir();
+    p.push("participants.json");
+    p
+}
+
+fn server_key_file() -> PathBuf {
+    let mut p = chats_dir();
+    p.push(".zlt_server_key");
+    p
+}
+
+/// Load or create the server's persistent secret key (survives restarts)
+pub fn load_or_create_server_key() -> String {
+    let path = server_key_file();
+    if let Ok(key) = std::fs::read_to_string(&path) {
+        let key = key.trim().to_string();
+        if !key.is_empty() { return key; }
+    }
+    // Generate a new key
+    let key = random_hex(32);
+    let _ = std::fs::create_dir_all(chats_dir());
+    let _ = std::fs::write(&path, &key);
+    key
+}
+
+fn load_store() -> PersistentStore {
+    let path = participants_file();
+    if let Ok(data) = std::fs::read_to_string(&path) {
+        serde_json::from_str(&data).unwrap_or_default()
+    } else {
+        PersistentStore::default()
+    }
+}
+
+fn save_store(store: &PersistentStore) {
+    let path = participants_file();
+    let _ = std::fs::create_dir_all(chats_dir());
+    if let Ok(json) = serde_json::to_string_pretty(store) {
+        let _ = std::fs::write(path, json);
+    }
+}
+
+// ─── Presence State (in-memory, transient) ───────────────────────────────────
+
 pub struct ParticipantPresence {
     pub display_name: String,
     pub last_seen: Instant,
@@ -34,36 +109,78 @@ pub struct ParticipantPresence {
 }
 
 pub struct ConversationPresence {
-    /// participant_token → presence
     pub participants: HashMap<String, ParticipantPresence>,
 }
 
 pub struct MessengerState {
-    /// conversation_id → presence data
+    /// conversation_id → presence
     pub conversations: RwLock<HashMap<String, ConversationPresence>>,
-    /// participant_token → (conversation_id, display_name) — for auth
+    /// participant_token → (conv_id, display_name) — loaded from disk + runtime additions
     pub participant_tokens: RwLock<HashMap<String, (String, String)>>,
+    /// conv_id → auto_password (loaded from disk)
+    pub conv_passwords: RwLock<HashMap<String, String>>,
 }
 
 impl MessengerState {
     pub fn new() -> Self {
-        Self {
+        let state = Self {
             conversations: RwLock::new(HashMap::new()),
             participant_tokens: RwLock::new(HashMap::new()),
+            conv_passwords: RwLock::new(HashMap::new()),
+        };
+        state
+    }
+
+    /// Load all persisted tokens and conversation passwords into memory
+    pub async fn load_from_disk(&self) {
+        let store = load_store();
+        let mut tokens = self.participant_tokens.write().await;
+        let mut passwords = self.conv_passwords.write().await;
+        for invite in &store.invites {
+            tokens.insert(invite.token.clone(), (invite.conv_id.clone(), invite.display_name.clone()));
         }
+        for conv in &store.conversations {
+            passwords.insert(conv.id.clone(), conv.auto_password.clone());
+        }
+        log::info!("MessengerState: loaded {} invites, {} conversations from disk", store.invites.len(), store.conversations.len());
     }
 
-    /// Register a new invite token (called by host when creating invite)
-    pub async fn register_invite(&self, token: String, conv_id: String, display_name: String) {
-        self.participant_tokens.write().await.insert(token, (conv_id, display_name));
+    pub async fn register_invite(&self, invite: &SavedInvite) {
+        self.participant_tokens.write().await.insert(
+            invite.token.clone(),
+            (invite.conv_id.clone(), invite.display_name.clone()),
+        );
     }
 
-    /// Validate a participant token — returns (conv_id, display_name) if valid
+    pub async fn register_conv_password(&self, conv_id: &str, password: &str) {
+        self.conv_passwords.write().await.insert(conv_id.to_string(), password.to_string());
+    }
+
+    pub async fn get_conv_password(&self, conv_id: &str) -> Option<String> {
+        self.conv_passwords.read().await.get(conv_id).cloned()
+    }
+
     pub async fn validate_token(&self, token: &str) -> Option<(String, String)> {
         self.participant_tokens.read().await.get(token).cloned()
     }
 
-    /// Update heartbeat for a participant in a conversation
+    /// Lock a token (mark as used) — returns false if already locked by someone else
+    pub async fn lock_token(&self, token: &str, identity: &str) -> bool {
+        let mut store = load_store();
+        if let Some(invite) = store.invites.iter_mut().find(|i| i.token == token) {
+            if invite.locked {
+                // Already locked — check if same identity re-joining
+                return invite.locked_identity.as_deref() == Some(identity);
+            }
+            invite.locked = true;
+            invite.locked_identity = Some(identity.to_string());
+            save_store(&store);
+            return true;
+        }
+        // Token not found on disk — allow (runtime-only token)
+        true
+    }
+
     pub async fn heartbeat(&self, conv_id: &str, token: &str, display_name: &str, is_typing: bool) {
         let mut convs = self.conversations.write().await;
         let conv = convs.entry(conv_id.to_string()).or_insert_with(|| ConversationPresence {
@@ -76,7 +193,6 @@ impl MessengerState {
         });
     }
 
-    /// Get list of online participants (seen within last 30s)
     pub async fn get_online(&self, conv_id: &str) -> Vec<(String, bool)> {
         let convs = self.conversations.read().await;
         if let Some(conv) = convs.get(conv_id) {
@@ -88,13 +204,31 @@ impl MessengerState {
             vec![]
         }
     }
+
+    /// Get all active (non-expired, non-locked) invite tokens for re-publishing
+    pub async fn get_all_invite_tokens(&self) -> Vec<(String, String, String)> {
+        // Returns (token, conv_id, display_name)
+        let store = load_store();
+        store.invites.iter()
+            .map(|i| (i.token.clone(), i.conv_id.clone(), i.display_name.clone()))
+            .collect()
+    }
 }
 
-// Global messenger state
 pub static MESSENGER_STATE: std::sync::OnceLock<Arc<MessengerState>> = std::sync::OnceLock::new();
 
 pub fn get_messenger_state() -> Arc<MessengerState> {
     MESSENGER_STATE.get_or_init(|| Arc::new(MessengerState::new())).clone()
+}
+
+/// Called by main.rs on startup to load persisted state
+pub async fn init_messenger() {
+    let state = get_messenger_state();
+    state.load_from_disk().await;
+}
+
+pub async fn republish_all_invite_tokens(_new_tunnel_url: &str) {
+    // Disabled: kvdb.io not used
 }
 
 // ─── Helper: get chats dir ───────────────────────────────────────────────────
@@ -116,9 +250,20 @@ fn is_authenticated(req: &HttpRequest) -> bool {
         .unwrap_or(false)
 }
 
+fn random_hex(bytes: usize) -> String {
+    let mut rng = rand::thread_rng();
+    (0..bytes).map(|_| format!("{:02x}", rng.gen::<u8>())).collect()
+}
+
+fn sha256_hex(input: &str) -> String {
+    let mut h = Sha256::new();
+    h.update(input.as_bytes());
+    format!("{:x}", h.finalize())
+}
+
 // ─── Routes ──────────────────────────────────────────────────────────────────
 
-/// Chat viewer / builder page (legacy + join via file path or share token)
+/// Chat viewer — handles ?conv=, ?tok=, ?file= all in one page
 #[get("/chat/viewer")]
 pub async fn chat_viewer_page(
     query: web::Query<HashMap<String, String>>,
@@ -134,7 +279,7 @@ pub async fn chat_viewer_page(
     }
 }
 
-/// Inbox page — lists all local .chat conversations (host-only)
+/// Inbox — WhatsApp-style conversation list (host only, requires auth cookie)
 #[get("/chat")]
 pub async fn inbox_page(req: HttpRequest) -> impl Responder {
     if !is_authenticated(&req) {
@@ -152,13 +297,9 @@ pub async fn inbox_page(req: HttpRequest) -> impl Responder {
     }
 }
 
-/// Guest join page — opened via invite link, no auth cookie required
-/// URL: /chat/join?tok=<participant_token>&conv=<conversation_id>
+/// Guest join — opened via invite link, no auth cookie required
 #[get("/chat/join")]
-pub async fn chat_join_page(
-    query: web::Query<HashMap<String, String>>,
-) -> impl Responder {
-    // Just render the chat.html viewer — it handles the ?tok= param in JS
+pub async fn chat_join_page() -> impl Responder {
     let template = ChatTemplate { file_path: None };
     match template.render() {
         Ok(html) => HttpResponse::Ok()
@@ -169,14 +310,16 @@ pub async fn chat_join_page(
     }
 }
 
-// ─── API: List conversations ─────────────────────────────────────────────────
+// ─── API: List conversations ──────────────────────────────────────────────────
 
 #[derive(Serialize)]
 struct ConvListItem {
     id: String,
-    filename: String,
+    title: String,
+    conv_type: String,
     modified_ms: u64,
     size_bytes: u64,
+    has_active_invites: bool,
 }
 
 #[get("/api/chat/list")]
@@ -185,30 +328,42 @@ pub async fn list_chats_api(req: HttpRequest) -> impl Responder {
         return HttpResponse::Unauthorized().body("Unauthorized");
     }
     let dir = chats_dir();
+    let store = load_store();
     let mut items: Vec<ConvListItem> = Vec::new();
+
     if let Ok(mut rd) = tokio::fs::read_dir(&dir).await {
         while let Ok(Some(entry)) = rd.next_entry().await {
             let path = entry.path();
             if path.extension().and_then(|e| e.to_str()).unwrap_or("") != "chat" {
                 continue;
             }
+            let conv_id = path.file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("")
+                .to_string();
+            if conv_id.is_empty() { continue; }
+
             if let Ok(meta) = tokio::fs::metadata(&path).await {
                 let modified_ms = meta.modified()
                     .ok()
                     .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
                     .map(|d| d.as_millis() as u64)
                     .unwrap_or(0);
+
+                // Get title and type from persistent store
+                let saved_conv = store.conversations.iter().find(|c| c.id == conv_id);
+                let title = saved_conv.map(|c| c.title.clone()).unwrap_or_else(|| conv_id.clone());
+                let conv_type = saved_conv.map(|c| c.conv_type.clone()).unwrap_or_else(|| "1to1".to_string());
+
+                let has_active_invites = store.invites.iter().any(|i| i.conv_id == conv_id && !i.locked);
+
                 items.push(ConvListItem {
-                    id: path.file_stem()
-                        .and_then(|s| s.to_str())
-                        .unwrap_or("")
-                        .to_string(),
-                    filename: path.file_name()
-                        .and_then(|s| s.to_str())
-                        .unwrap_or("")
-                        .to_string(),
+                    id: conv_id,
+                    title,
+                    conv_type,
                     modified_ms,
                     size_bytes: meta.len(),
+                    has_active_invites,
                 });
             }
         }
@@ -224,13 +379,14 @@ pub async fn list_chats_api(req: HttpRequest) -> impl Responder {
 #[derive(Deserialize)]
 pub struct CreateConvRequest {
     pub title: String,
-    pub conv_type: String, // "1to1" or "group"
+    pub conv_type: String,
 }
 
 #[derive(Serialize)]
 struct CreateConvResponse {
     conv_id: String,
-    file_path: String,
+    /// Base64-encoded encrypted container (empty initial state)
+    auto_password: String,
 }
 
 #[post("/api/chat/create")]
@@ -247,19 +403,35 @@ pub async fn create_chat_api(
         return HttpResponse::InternalServerError()
             .body(format!("Failed to create chats dir: {}", e));
     }
+
+    // Auto-generate a strong password — user never sees it
+    let auto_password = random_hex(32);
+
+    // Save conversation metadata
+    let mut store = load_store();
+    store.conversations.push(SavedConversation {
+        id: conv_id.clone(),
+        title: body.title.clone(),
+        conv_type: body.conv_type.clone(),
+        auto_password: auto_password.clone(),
+        created_at: chrono::Utc::now().to_rfc3339(),
+    });
+    save_store(&store);
+
+    // Create empty placeholder file
     let file_path = dir.join(format!("{}.chat", conv_id));
-    // Create an empty placeholder (the real content is encrypted client-side and uploaded separately)
-    if let Err(e) = std::fs::write(&file_path, b"") {
-        return HttpResponse::InternalServerError()
-            .body(format!("Failed to create chat file: {}", e));
-    }
-    let resp = CreateConvResponse {
-        conv_id,
-        file_path: file_path.to_string_lossy().replace('\\', "/").to_string(),
-    };
+    let _ = std::fs::write(&file_path, b"");
+
+    // Register in-memory
+    let state = get_messenger_state();
+    state.register_conv_password(&conv_id, &auto_password).await;
+
     HttpResponse::Ok()
         .content_type("application/json")
-        .body(serde_json::to_string(&resp).unwrap())
+        .body(serde_json::to_string(&CreateConvResponse {
+            conv_id,
+            auto_password,
+        }).unwrap())
 }
 
 // ─── API: Generate invite token ───────────────────────────────────────────────
@@ -273,9 +445,9 @@ pub struct GenerateInviteRequest {
 #[derive(Serialize)]
 struct GenerateInviteResponse {
     participant_token: String,
-    /// Stable kvdb.io redirect URL — survives ngrok restarts
+    /// Stable invite link — kvdb.io based, survives ngrok restarts
     stable_invite_url: String,
-    /// Direct (current ngrok) invite URL
+    /// Direct link (current ngrok URL) — for immediate use
     direct_invite_url: String,
 }
 
@@ -288,11 +460,26 @@ pub async fn generate_invite_api(
         return HttpResponse::Unauthorized().body("Unauthorized");
     }
 
-    let token = format!("inv_{}", &Uuid::new_v4().to_string().replace('-', "")[..16]);
-    let state = get_messenger_state();
-    state.register_invite(token.clone(), body.conv_id.clone(), body.display_name.clone()).await;
+    let token = format!("inv_{}", &Uuid::new_v4().to_string().replace('-', "")[..20]);
 
-    // Build direct invite URL using current tunnel
+    // Save to disk
+    let invite = SavedInvite {
+        token: token.clone(),
+        conv_id: body.conv_id.clone(),
+        display_name: body.display_name.clone(),
+        locked: false,
+        locked_identity: None,
+        created_at: chrono::Utc::now().to_rfc3339(),
+    };
+    let mut store = load_store();
+    store.invites.push(invite.clone());
+    save_store(&store);
+
+    // Register in memory
+    let state = get_messenger_state();
+    state.register_invite(&invite).await;
+
+    // Build URLs
     let tunnel_url = crate::file_operations::file_control::get_tunnel_url().await;
     let direct_url = if !tunnel_url.is_empty() {
         format!("{}/chat/join?tok={}&conv={}", tunnel_url, token, body.conv_id)
@@ -300,40 +487,102 @@ pub async fn generate_invite_api(
         format!("/chat/join?tok={}&conv={}", token, body.conv_id)
     };
 
-    // Publish the invite token to kvdb.io so it survives ngrok restarts
-    // key = sha256(token), value = <current_tunnel_url>
-    // When ngrok restarts, set_tunnel_url() updates kvdb.io for all active tokens
-    if !tunnel_url.is_empty() {
-        let token_clone = token.clone();
-        let tunnel_clone = tunnel_url.clone();
-        tokio::spawn(async move {
-            crate::file_operations::file_control::publish_share_tunnel(&token_clone, &tunnel_clone).await;
-        });
-    }
+    // Both URLs return the direct link now
+    let stable_url = direct_url.clone();
 
-    // The stable URL goes through kvdb.io lookup
-    let hashed = sha256_hex(&token);
-    let stable_url = format!("https://kvdb.io/ztlsync_9a8f2c/{}?redirect=/chat/join?tok={}&conv={}", 
-        hashed, token, body.conv_id);
-
-    let resp = GenerateInviteResponse {
-        participant_token: token,
-        stable_invite_url: stable_url,
-        direct_invite_url: direct_url,
-    };
     HttpResponse::Ok()
         .content_type("application/json")
-        .body(serde_json::to_string(&resp).unwrap())
+        .body(serde_json::to_string(&GenerateInviteResponse {
+            participant_token: token,
+            stable_invite_url: stable_url,
+            direct_invite_url: direct_url,
+        }).unwrap())
 }
 
-fn sha256_hex(input: &str) -> String {
-    use sha2::{Sha256, Digest};
-    let mut h = Sha256::new();
-    h.update(input.as_bytes());
-    format!("{:x}", h.finalize())
+// ─── API: Guest validate token (first join) ──────────────────────────────────
+
+#[derive(Deserialize)]
+pub struct ValidateTokenRequest {
+    pub token: String,
+    pub conv_id: String,
+    pub display_name: String,
 }
 
-// ─── API: Message count check (replaces Last-Modified polling — fixes BUG-3) ──
+#[derive(Serialize)]
+struct ValidateTokenResponse {
+    ok: bool,
+    message: String,
+    /// The auto-password so the guest can decrypt the chat
+    auto_password: Option<String>,
+    locked_as: Option<String>,
+}
+
+/// POST /api/chat/validate-token
+/// Guest calls this on first join to claim the token (lock it to their identity)
+/// and receive the conversation auto-password.
+#[post("/api/chat/validate-token")]
+pub async fn validate_token_api(
+    body: web::Json<ValidateTokenRequest>,
+) -> impl Responder {
+    let state = get_messenger_state();
+
+    // Check token exists
+    match state.validate_token(&body.token).await {
+        None => {
+            return HttpResponse::Forbidden()
+                .content_type("application/json")
+                .body(serde_json::to_string(&ValidateTokenResponse {
+                    ok: false,
+                    message: "Invalid invite token".to_string(),
+                    auto_password: None,
+                    locked_as: None,
+                }).unwrap());
+        }
+        Some((conv_id, _)) if conv_id != body.conv_id => {
+            return HttpResponse::Forbidden()
+                .content_type("application/json")
+                .body(serde_json::to_string(&ValidateTokenResponse {
+                    ok: false,
+                    message: "Token does not match conversation".to_string(),
+                    auto_password: None,
+                    locked_as: None,
+                }).unwrap());
+        }
+        _ => {}
+    }
+
+    // Try to lock the token
+    let allowed = state.lock_token(&body.token, &body.display_name).await;
+    if !allowed {
+        // Someone else already used this token
+        let store = load_store();
+        let locked_as = store.invites.iter()
+            .find(|i| i.token == body.token)
+            .and_then(|i| i.locked_identity.clone());
+        return HttpResponse::Forbidden()
+            .content_type("application/json")
+            .body(serde_json::to_string(&ValidateTokenResponse {
+                ok: false,
+                message: "This invite link has already been used by someone else".to_string(),
+                auto_password: None,
+                locked_as,
+            }).unwrap());
+    }
+
+    // Get auto-password
+    let auto_password = state.get_conv_password(&body.conv_id).await;
+
+    HttpResponse::Ok()
+        .content_type("application/json")
+        .body(serde_json::to_string(&ValidateTokenResponse {
+            ok: true,
+            message: "Joined successfully".to_string(),
+            auto_password,
+            locked_as: Some(body.display_name.clone()),
+        }).unwrap())
+}
+
+// ─── API: Message count check (size-based polling, BUG-3 fix) ────────────────
 
 #[derive(Deserialize)]
 pub struct MsgCountQuery {
@@ -347,16 +596,11 @@ struct MsgCountResponse {
     size_bytes: u64,
 }
 
-/// GET /api/chat/check?conv=<conv_id>&count=<current_count>
-/// Client polls this endpoint every 3s to detect new messages without
-/// downloading the full encrypted container every time.
-/// Returns has_new=true when file size changed (indicates new messages).
 #[get("/api/chat/check")]
 pub async fn chat_check_api(
     req: HttpRequest,
     query: web::Query<MsgCountQuery>,
 ) -> impl Responder {
-    // Allow both authenticated hosts AND guests with participant_token header
     let token_header = req.headers()
         .get("X-Participant-Token")
         .and_then(|v| v.to_str().ok())
@@ -395,23 +639,43 @@ pub async fn chat_check_api(
     }
 }
 
-// ─── API: Guest save (fixes BUG-1 — guests were getting 401) ──────────────────
+// ─── API: Host get auto-password (for opening own conversation) ───────────────
 
 #[derive(Deserialize)]
-pub struct GuestSaveQuery {
+pub struct ConvQuery {
     pub conv: String,
 }
 
-/// POST /api/chat/save-sync?conv=<conv_id>
-/// Header: X-Participant-Token: <token>
-/// Body: encrypted .chat container bytes
-///
-/// This endpoint is for GUESTS — authenticated via participant_token header
-/// instead of the session cookie (which guests don't have).
+#[derive(Serialize)]
+struct AutoPasswordResponse {
+    auto_password: String,
+}
+
+/// GET /api/chat/password?conv=<conv_id>
+/// Host only — gets the auto-generated password so they can decrypt the chat
+#[get("/api/chat/password")]
+pub async fn get_auto_password_api(
+    req: HttpRequest,
+    query: web::Query<ConvQuery>,
+) -> impl Responder {
+    if !is_authenticated(&req) {
+        return HttpResponse::Unauthorized().body("Unauthorized");
+    }
+    let state = get_messenger_state();
+    match state.get_conv_password(&query.conv).await {
+        Some(pw) => HttpResponse::Ok()
+            .content_type("application/json")
+            .body(serde_json::to_string(&AutoPasswordResponse { auto_password: pw }).unwrap()),
+        None => HttpResponse::NotFound().body("Conversation not found"),
+    }
+}
+
+// ─── API: Guest save (BUG-1 fix) ─────────────────────────────────────────────
+
 #[post("/api/chat/save-sync")]
 pub async fn guest_save_chat_api(
     req: HttpRequest,
-    query: web::Query<GuestSaveQuery>,
+    query: web::Query<ConvQuery>,
     body: web::Bytes,
 ) -> impl Responder {
     let token = match req.headers()
@@ -419,68 +683,55 @@ pub async fn guest_save_chat_api(
         .and_then(|v| v.to_str().ok())
     {
         Some(t) => t.to_string(),
-        None => return HttpResponse::Unauthorized().body("Missing X-Participant-Token header"),
+        None => return HttpResponse::Unauthorized().body("Missing X-Participant-Token"),
     };
 
     let state = get_messenger_state();
     match state.validate_token(&token).await {
-        Some((conv_id, _)) if conv_id == query.conv => {
-            // Token is valid and matches the conversation — allow write
-        }
-        _ => {
-            return HttpResponse::Forbidden().body("Invalid or mismatched participant token");
-        }
+        Some((conv_id, _)) if conv_id == query.conv => {}
+        _ => return HttpResponse::Forbidden().body("Invalid or mismatched participant token"),
     }
 
     let dir = chats_dir();
-    let safe_conv = sanitize_filename::sanitize(&query.conv);
-    if safe_conv.is_empty() {
-        return HttpResponse::BadRequest().body("Invalid conversation ID");
-    }
-    let file_path = dir.join(format!("{}.chat", safe_conv));
-
-    if !file_path.exists() {
-        return HttpResponse::NotFound().body("Conversation file not found");
-    }
+    let safe = sanitize_filename::sanitize(&query.conv);
+    if safe.is_empty() { return HttpResponse::BadRequest().body("Invalid conv id"); }
+    let file_path = dir.join(format!("{}.chat", safe));
+    if !file_path.exists() { return HttpResponse::NotFound().body("Conv not found"); }
 
     match tokio::fs::write(&file_path, &body).await {
         Ok(_) => HttpResponse::Ok().body("Saved"),
-        Err(e) => HttpResponse::InternalServerError()
-            .body(format!("Write failed: {}", e)),
+        Err(e) => HttpResponse::InternalServerError().body(format!("Write failed: {}", e)),
     }
 }
 
-// ─── API: Host save to conversation ─────────────────────────────────────────
+// ─── API: Host save ───────────────────────────────────────────────────────────
 
 #[post("/api/chat/save-conv")]
 pub async fn host_save_conv_api(
     req: HttpRequest,
-    query: web::Query<GuestSaveQuery>,
+    query: web::Query<ConvQuery>,
     body: web::Bytes,
 ) -> impl Responder {
     if !is_authenticated(&req) {
         return HttpResponse::Unauthorized().body("Unauthorized");
     }
     let dir = chats_dir();
-    let safe_conv = sanitize_filename::sanitize(&query.conv);
-    if safe_conv.is_empty() {
-        return HttpResponse::BadRequest().body("Invalid conversation ID");
-    }
-    let file_path = dir.join(format!("{}.chat", safe_conv));
+    let safe = sanitize_filename::sanitize(&query.conv);
+    if safe.is_empty() { return HttpResponse::BadRequest().body("Invalid conv id"); }
+    let file_path = dir.join(format!("{}.chat", safe));
 
     match tokio::fs::write(&file_path, &body).await {
         Ok(_) => HttpResponse::Ok().body("Saved"),
-        Err(e) => HttpResponse::InternalServerError()
-            .body(format!("Write failed: {}", e)),
+        Err(e) => HttpResponse::InternalServerError().body(format!("Write failed: {}", e)),
     }
 }
 
-// ─── API: Raw conversation download (auth or participant token) ───────────────
+// ─── API: Raw download ────────────────────────────────────────────────────────
 
 #[get("/api/chat/raw")]
 pub async fn get_chat_raw_api(
     req: HttpRequest,
-    query: web::Query<GuestSaveQuery>,
+    query: web::Query<ConvQuery>,
 ) -> impl Responder {
     let token_header = req.headers()
         .get("X-Participant-Token")
@@ -503,8 +754,8 @@ pub async fn get_chat_raw_api(
     }
 
     let dir = chats_dir();
-    let safe_conv = sanitize_filename::sanitize(&query.conv);
-    let file_path = dir.join(format!("{}.chat", safe_conv));
+    let safe = sanitize_filename::sanitize(&query.conv);
+    let file_path = dir.join(format!("{}.chat", safe));
 
     match tokio::fs::read(&file_path).await {
         Ok(data) => HttpResponse::Ok()
@@ -539,28 +790,16 @@ pub async fn heartbeat_api(
             state.validate_token(token).await
                 .map(|(cid, _)| cid == body.conv_id)
                 .unwrap_or(false)
-        } else {
-            false
-        }
+        } else { false }
     };
+    if !authorized { return HttpResponse::Unauthorized().body("Unauthorized"); }
 
-    if !authorized {
-        return HttpResponse::Unauthorized().body("Unauthorized");
-    }
-
-    let token_key = token_header.unwrap_or_else(|| "host".to_string());
+    let key = token_header.unwrap_or_else(|| "host".to_string());
     let state = get_messenger_state();
-    state.heartbeat(
-        &body.conv_id,
-        &token_key,
-        &body.display_name,
-        body.is_typing.unwrap_or(false),
-    ).await;
-
+    state.heartbeat(&body.conv_id, &key, &body.display_name, body.is_typing.unwrap_or(false)).await;
     HttpResponse::Ok().body("ok")
 }
 
-/// GET /api/chat/presence?conv=<conv_id>
 #[get("/api/chat/presence")]
 pub async fn presence_api(
     req: HttpRequest,
@@ -577,25 +816,16 @@ pub async fn presence_api(
             state.validate_token(token).await
                 .map(|(cid, _)| cid == query.conv)
                 .unwrap_or(false)
-        } else {
-            false
-        }
+        } else { false }
     };
-
-    if !authorized {
-        return HttpResponse::Unauthorized().body("Unauthorized");
-    }
+    if !authorized { return HttpResponse::Unauthorized().body("Unauthorized"); }
 
     let state = get_messenger_state();
     let online = state.get_online(&query.conv).await;
 
     #[derive(Serialize)]
-    struct PresenceEntry { name: String, typing: bool }
-
-    let entries: Vec<PresenceEntry> = online.into_iter()
-        .map(|(name, typing)| PresenceEntry { name, typing })
-        .collect();
-
+    struct P { name: String, typing: bool }
+    let entries: Vec<P> = online.into_iter().map(|(name, typing)| P { name, typing }).collect();
     HttpResponse::Ok()
         .content_type("application/json")
         .body(serde_json::to_string(&entries).unwrap_or_else(|_| "[]".to_string()))

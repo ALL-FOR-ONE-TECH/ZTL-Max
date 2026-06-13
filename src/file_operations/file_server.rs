@@ -1002,6 +1002,7 @@ fn render_drive_browser(drives: &[DriveInfo]) -> String {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>This PC - Z Stealth File Explorer</title>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='%236D28D9' d='M6 2h12a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z'/></svg>">
     <style>
         :root {{
@@ -1397,10 +1398,244 @@ fn render_drive_browser(drives: &[DriveInfo]) -> String {
                 grid-template-columns: 1fr;
             }}
         }}
+
+        /* Enhanced Navigation Bar */
+        .navbar {{
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 1.25rem 2rem;
+            background: var(--glass-bg);
+            border-bottom: 1px solid var(--glass-border);
+            box-shadow: var(--shadow-lg);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            transition: all 0.3s ease;
+            margin-bottom: 2rem;
+            border-radius: 1rem;
+            border: 1px solid var(--glass-border);
+        }}
+        
+        .navbar:hover {{
+            box-shadow: var(--shadow-xl);
+            background: var(--card-background);
+        }}
+
+        .nav-controls {{
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            background: rgba(0, 0, 0, 0.25);
+            padding: 0.25rem 0.5rem;
+            border-radius: 0.75rem;
+            border: 1px solid var(--border-color);
+        }}
+
+        .nav-btn {{
+            background: transparent;
+            border: none;
+            color: var(--text-secondary);
+            font-size: 0.95rem;
+            cursor: pointer;
+            padding: 0.4rem 0.6rem;
+            border-radius: 0.5rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s ease;
+            text-decoration: none;
+        }}
+
+        .nav-btn:hover {{
+            color: var(--text-primary);
+            background: rgba(255, 255, 255, 0.08);
+        }}
+        
+        .navbar-brand {{
+            display: flex;
+            align-items: center;
+            gap: 1.25rem;
+            text-decoration: none;
+            color: var(--text-primary);
+            transition: all 0.3s ease;
+        }}
+        
+        .navbar-brand:hover {{
+            transform: translateX(3px);
+        }}
+        
+        .navbar-logo {{
+            height: 40px;
+            width: 40px;
+            border-radius: 12px;
+            background: var(--background-color);
+            padding: 8px;
+            box-shadow: var(--shadow-md);
+            transition: all 0.3s ease;
+            color: var(--primary-color);
+        }}
+        
+        .navbar-brand:hover .navbar-logo {{
+            transform: rotate(5deg) scale(1.1);
+            box-shadow: var(--shadow-lg);
+        }}
+        
+        .navbar-title {{
+            font-size: 1.5rem;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }}
+        
+        .navbar-links {{
+            display: flex;
+            gap: 1.75rem;
+            align-items: center;
+        }}
+        
+        .navbar-link {{
+            color: var(--text-secondary);
+            text-decoration: none;
+            font-weight: 500;
+            font-size: 1rem;
+            transition: all 0.3s ease;
+            padding: 0.75rem 1rem;
+            border-radius: 0.75rem;
+            position: relative;
+        }}
+
+        .btn-logout {{
+            background: transparent;
+            border: none;
+            cursor: pointer;
+            font-family: inherit;
+        }}
+        
+        .navbar-link:hover {{
+            color: var(--primary-color);
+            background: rgba(109, 40, 217, 0.14);
+            transform: translateY(-2px);
+        }}
+        
+        .navbar-link.active {{
+            color: var(--primary-color);
+            font-weight: 600;
+            background: rgba(109, 40, 217, 0.2);
+        }}
+        
+        .navbar-link.active::after {{
+            content: '';
+            position: absolute;
+            bottom: -2px;
+            left: 1rem;
+            right: 1rem;
+            height: 2px;
+            background: linear-gradient(90deg, var(--primary-color), var(--secondary-color));
+            border-radius: 2px;
+        }}
+
+        /* Responsive Design Navbar */
+        @media (max-width: 768px) {{
+            .navbar {{
+                padding: 0.75rem 1rem;
+                flex-wrap: wrap;
+                gap: 0.75rem;
+                justify-content: space-between;
+            }}
+            
+            .navbar-brand {{
+                order: 1;
+            }}
+
+            .navbar-links {{
+                order: 2;
+                gap: 0.5rem;
+            }}
+            
+            .navbar-link {{
+                padding: 0.4rem 0.6rem;
+                font-size: 0.875rem;
+            }}
+
+            .nav-controls {{
+                order: 3;
+                width: 100%;
+                justify-content: center;
+                margin-top: 0.25rem;
+            }}
+            
+            .navbar-title {{
+                font-size: 1.25rem;
+            }}
+        }}
+
+        @media (max-width: 480px) {{
+            .navbar {{
+                padding: 0.5rem 0.75rem;
+                gap: 0.5rem;
+            }}
+            
+            .navbar-logo {{
+                width: 32px;
+                height: 32px;
+                padding: 6px;
+            }}
+            
+            .navbar-title {{
+                font-size: 1.125rem;
+            }}
+            
+            .navbar-links {{
+                gap: 0.25rem;
+            }}
+            
+            .navbar-link {{
+                padding: 0.3rem 0.5rem;
+                font-size: 0.8rem;
+            }}
+        }}
     </style>
 </head>
 <body>
     <div class="container">
+        <!-- Modern Navbar -->
+        <nav class="navbar">
+            <a href="/?p=/" class="navbar-brand">
+                <svg class="navbar-logo" viewBox="0 0 24 24">
+                    <path fill="currentColor" d="M12,11.5A2.5,2.5 0 0,1 9.5,9A2.5,2.5 0 0,1 12,6.5A2.5,2.5 0 0,1 14.5,9A2.5,2.5 0 0,1 12,11.5M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M12,4A8,8 0 0,1 20,12A8,8 0 0,1 12,20A8,8 0 0,1 4,12A8,8 0 0,1 12,4Z"/>
+                </svg>
+                <span class="navbar-title">Z Stealth</span>
+            </a>
+            
+            <!-- Navbar Middle Section: Back, Forward, Home Controls -->
+            <div class="nav-controls">
+                <button id="navBack" class="nav-btn" title="Go Back">
+                    <svg viewBox="0 0 24 24" style="width:18px;height:18px;"><path fill="currentColor" d="M15.41,16.58L10.83,12L15.41,7.41L14,6L8,12L14,18L15.41,16.58Z"/></svg>
+                </button>
+                <button id="navForward" class="nav-btn" title="Go Forward">
+                    <svg viewBox="0 0 24 24" style="width:18px;height:18px;"><path fill="currentColor" d="M8.59,16.58L13.17,12L8.59,7.41L10,6L16,12L10,18L8.59,16.58Z"/></svg>
+                </button>
+                <a href="/?p=/" class="nav-btn" title="Home Folder">
+                    <svg viewBox="0 0 24 24" style="width:18px;height:18px;"><path fill="currentColor" d="M10,20V14H14V20H19V12H22L12,3L2,12H5V20H10Z"/></svg>
+                </a>
+            </div>
+
+            <!-- Navbar Right Section: Navigation Links & Logout -->
+            <div class="navbar-links">
+                <a href="/call/new" class="navbar-link" target="_blank" title="Start a secure audio/video call"><i class="fas fa-phone"></i> Call</a>
+                <a href="/chat" class="navbar-link" title="Secure Encrypted Messaging — WhatsApp style"><i class="fas fa-comment-dots"></i> Messages</a>
+                <a href="/?p=/" class="navbar-link active">Files</a>
+                <a href="/admin/shares" class="navbar-link">Shares</a>
+                <button onclick="logout()" class="navbar-link btn-logout">Logout</button>
+            </div>
+        </nav>
+
         <div class="header">
             <div class="header-icon">
                 <svg viewBox="0 0 24 24" fill="currentColor">
@@ -1424,6 +1659,27 @@ fn render_drive_browser(drives: &[DriveInfo]) -> String {
             {}
         </div>
     </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {{
+            var navBack = document.getElementById('navBack');
+            var navForward = document.getElementById('navForward');
+            if (navBack) {{
+                navBack.addEventListener('click', function() {{
+                    window.history.back();
+                }});
+            }}
+            if (navForward) {{
+                navForward.addEventListener('click', function() {{
+                    window.history.forward();
+                }});
+            }}
+        }});
+        window.logout = function() {{
+            document.cookie = "ztl_session=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;";
+            window.location.href = "/login";
+        }};
+    </script>
 </body>
 </html>
     "#, drives.len(), drives_html)

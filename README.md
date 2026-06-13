@@ -2,7 +2,7 @@
   <img src="logo.png" alt="ZTL Logo" width="200"/>
 </p>
 
-<h1 align="center">ZTL - Zero Trust Link</h1>
+<h1 align="center">ZTL - Zero Trace Link</h1>
 
 <p align="center">
   <strong>Advanced Remote Administration Tool Built in Rust</strong>

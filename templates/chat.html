@@ -1081,6 +1081,21 @@
                         myParticipantToken = participantToken;
                         // Display name from URL or default
                         myIdentity = urlParams.get('name') || 'Guest';
+                    } else {
+                        // Check if we have a saved token in localStorage
+                        const savedCredsStr = localStorage.getItem(`ztl_chat_creds_${convId}`);
+                        if (savedCredsStr) {
+                            try {
+                                const savedCreds = JSON.parse(savedCredsStr);
+                                if (savedCreds && savedCreds.token) {
+                                    myParticipantToken = savedCreds.token;
+                                    myIdentity = savedCreds.display_name || 'Guest';
+                                    console.log("Restored token and identity from localStorage:", myParticipantToken, myIdentity);
+                                }
+                            } catch (e) {
+                                console.error("Error reading token from localStorage:", e);
+                            }
+                        }
                     }
                     // chatFileUrl not needed — we use /api/chat/raw and /api/chat/save-sync
                     chatFileUrl = null;
@@ -1947,8 +1962,11 @@
                             <div class="chat-title-text" id="viewerChatTitle">Locked Chat Container</div>
                             <div class="chat-meta-text" id="viewerChatMeta">Pending decryption key...</div>
                         </div>
-                        <div class="chat-security-badge locked" id="viewerSecurityBadge">
-                            <i class="fa-solid fa-lock"></i> Encrypted
+                        <div style="display: flex; gap: 0.5rem; align-items: center;">
+                            <span class="logo-badge" id="viewerIdentityBadge" style="display:none; background: rgba(124, 58, 237, 0.15); border: 1px solid rgba(124, 58, 237, 0.3); color: #c084fc;"></span>
+                            <div class="chat-security-badge locked" id="viewerSecurityBadge">
+                                <i class="fa-solid fa-lock"></i> Encrypted
+                            </div>
                         </div>
                     </div>
                     
@@ -1975,27 +1993,132 @@
 
             // Display password modal
             const modal = document.getElementById('passwordModal');
-            modal.style.display = 'flex';
-            
             const submitBtn = document.getElementById('decryptSubmitBtn');
             const passInput = document.getElementById('modalPasswordInput');
+            const promptText = document.getElementById('passwordPromptText');
+            const label = modal.querySelector('label[for="modalPasswordInput"]');
 
-            passInput.value = '';
-            passInput.focus();
+            const initModalAndFlow = async () => {
+                if (myConversationId) {
+                    // Check if we have saved credentials in localStorage
+                    const savedCredsStr = localStorage.getItem(`ztl_chat_creds_${myConversationId}`);
+                    if (savedCredsStr) {
+                        try {
+                            const savedCreds = JSON.parse(savedCredsStr);
+                            if (savedCreds && savedCreds.display_name && savedCreds.auto_password) {
+                                myIdentity = savedCreds.display_name;
+                                savedPasswordInMemory = savedCreds.auto_password;
+                                if (savedCreds.token) {
+                                    myParticipantToken = savedCreds.token;
+                                }
+                                // Hide modal and decrypt immediately using saved credentials
+                                modal.style.display = 'none';
+                                passInput.value = myParticipantToken ? myIdentity : savedPasswordInMemory;
+                                await attemptDecryption();
+                                return;
+                            }
+                        } catch (e) {
+                            console.error("Error loading saved credentials:", e);
+                        }
+                    }
+                }
+
+                if (myParticipantToken) {
+                    // Guest Join Flow
+                    modal.style.display = 'flex';
+                    promptText.textContent = "You have been invited to join this secure chat. Enter your name to confirm identity and claim invite.";
+                    label.textContent = "Your Display Name";
+                    passInput.type = "text";
+                    passInput.placeholder = "e.g. Bob";
+                    submitBtn.innerHTML = '<i class="fa-solid fa-user-plus"></i> Join Chat';
+                    passInput.value = '';
+                    passInput.focus();
+                } else if (myConversationId) {
+                    // Host flow: try to auto-fetch password from server
+                    try {
+                        const pwRes = await fetch(`/api/chat/password?conv=${encodeURIComponent(myConversationId)}`);
+                        if (pwRes.ok) {
+                            const pwData = await pwRes.json();
+                            if (pwData && pwData.auto_password) {
+                                passInput.value = pwData.auto_password;
+                                modal.style.display = 'none';
+                                await attemptDecryption();
+                                return;
+                            }
+                        }
+                    } catch (e) {
+                        console.log("Could not auto-fetch host password:", e);
+                    }
+                    
+                    // Fallback to password prompt if auto-fetch fails
+                    modal.style.display = 'flex';
+                    promptText.textContent = "This chat is protected with AES-256-GCM container-level encryption. Derive key to decrypt payloads in-browser.";
+                    label.textContent = "Container Password";
+                    passInput.type = "password";
+                    passInput.placeholder = "Enter password to decrypt...";
+                    submitBtn.innerHTML = '<i class="fa-solid fa-key"></i> Decrypt & Open Chat';
+                    passInput.value = '';
+                    passInput.focus();
+                } else {
+                    // Legacy file flow
+                    modal.style.display = 'flex';
+                    promptText.textContent = "This chat is protected with AES-256-GCM container-level encryption. Derive key to decrypt payloads in-browser.";
+                    label.textContent = "Container Password";
+                    passInput.type = "password";
+                    passInput.placeholder = "Enter password to decrypt...";
+                    submitBtn.innerHTML = '<i class="fa-solid fa-key"></i> Decrypt & Open Chat';
+                    passInput.value = '';
+                    passInput.focus();
+                }
+            };
 
             // Handle submission
             const attemptDecryption = async () => {
-                const password = passInput.value;
-                if (!password) return;
+                const inputValue = passInput.value.trim();
+                if (!inputValue) return;
                 
                 submitBtn.disabled = true;
-                submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Deriving keys...';
                 
                 try {
-                    const response = await fetch(chatFileUrl).catch(async (e) => {
-                        await checkResilientTunnel();
-                        throw e;
-                    });
+                    let password;
+                    if (myParticipantToken) {
+                        submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Validating invite...';
+                        const valRes = await fetch('/api/chat/validate-token', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                token: myParticipantToken,
+                                conv_id: myConversationId,
+                                display_name: inputValue
+                            })
+                        });
+                        if (!valRes.ok) {
+                            const errData = await valRes.json();
+                            throw new Error(errData.message || "Failed to validate invite");
+                        }
+                        const valData = await valRes.json();
+                        password = valData.auto_password;
+                        myIdentity = valData.locked_as;
+                    } else {
+                        password = inputValue;
+                    }
+
+                    submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Deriving keys...';
+                    
+                    let response;
+                    if (myConversationId) {
+                        const headers = {};
+                        if (myParticipantToken) headers['X-Participant-Token'] = myParticipantToken;
+                        response = await fetch(
+                            `/api/chat/raw?conv=${encodeURIComponent(myConversationId)}`,
+                            { headers }
+                        );
+                    } else {
+                        response = await fetch(chatFileUrl).catch(async (e) => {
+                            await checkResilientTunnel();
+                            throw e;
+                        });
+                    }
                     
                     if (!response.ok) {
                         throw new Error(`Failed to load secure container (HTTP ${response.status})`);
@@ -2021,6 +2144,20 @@
                     
                     savedPasswordInMemory = password;
 
+                    // Save guest credentials in localStorage for automatic reconnects
+                    if (myConversationId && myParticipantToken && myIdentity) {
+                        try {
+                            localStorage.setItem(`ztl_chat_creds_${myConversationId}`, JSON.stringify({
+                                display_name: myIdentity,
+                                token: myParticipantToken,
+                                auto_password: password
+                            }));
+                            console.log("Saved chat credentials to localStorage.");
+                        } catch (e) {
+                            console.error("Failed to save credentials to localStorage:", e);
+                        }
+                    }
+
                     // Load media blobs
                     revokeAllObjectUrls();
                     mediaFiles = {};
@@ -2042,10 +2179,7 @@
                     badge.className = "chat-security-badge";
                     badge.innerHTML = '<i class="fa-solid fa-lock-open"></i> Decrypted';
 
-                    // ── Identity Assignment (BUG-6 FIX) ──
-                    // Lock the sender identity based on how this user opened the chat.
-                    // myIdentity is set to participant name from invite token (for guests)
-                    // or senders[0] (for host opening their own chat).
+                    // ── Identity Assignment ──
                     if (!myIdentity) {
                         const urlParams2 = new URLSearchParams(window.location.search);
                         const isShared = window.location.pathname.startsWith('/s/') || urlParams2.get('share_token') || myParticipantToken;
@@ -2056,37 +2190,36 @@
                         }
                     }
 
-                    // Hide the sender dropdown — identity is now locked (BUG-6 FIX)
+                    // Hide the sender dropdown — identity is now locked
                     const sel = document.getElementById('viewerActiveSender');
                     if (sel) sel.closest('.select-wrapper, .sender-select-row, [data-sender-select]')?.style?.setProperty('display', 'none');
-                    // Also hide the select itself if no wrapper
                     if (sel) sel.style.display = 'none';
 
                     // Show identity badge instead
                     const identityBadge = document.getElementById('viewerIdentityBadge');
                     if (identityBadge) {
-                        identityBadge.textContent = `You are: ${myIdentity}`;
+                        identityBadge.textContent = `You: ${myIdentity}`;
                         identityBadge.style.display = 'inline-flex';
                     }
 
                     // Show the input bar
                     document.getElementById('viewerInputBar').style.display = 'block';
 
-                    // Wire up Viewer send controls
-                    document.getElementById('viewerAttachBtn').addEventListener('click', () => {
-                        document.getElementById('viewerMediaFileInput').click();
-                    });
-                    document.getElementById('viewerMediaFileInput').addEventListener('change', handleViewerFileAttachment);
-                    document.getElementById('viewerSendMessageBtn').addEventListener('click', sendViewerMessage);
-                    document.getElementById('viewerMsgText').addEventListener('keypress', (e) => {
-                        if (e.key === 'Enter' && !e.shiftKey) {
-                            e.preventDefault();
-                            sendViewerMessage();
-                        }
-                    });
-
-                    // BUG-3 FIX: initialize size-based polling (replaces Last-Modified cache)
-                    // For conv-ID flow, lastKnownFileSize is set after first download
+                    // Wire up Viewer send controls (only if not already done)
+                    if (!window.viewerControlsWired) {
+                        window.viewerControlsWired = true;
+                        document.getElementById('viewerAttachBtn').addEventListener('click', () => {
+                            document.getElementById('viewerMediaFileInput').click();
+                        });
+                        document.getElementById('viewerMediaFileInput').addEventListener('change', handleViewerFileAttachment);
+                        document.getElementById('viewerSendMessageBtn').addEventListener('click', sendViewerMessage);
+                        document.getElementById('viewerMsgText').addEventListener('keypress', (e) => {
+                            if (e.key === 'Enter' && !e.shiftKey) {
+                                e.preventDefault();
+                                sendViewerMessage();
+                            }
+                        });
+                    }
 
                     // Close modal
                     modal.style.display = 'none';
@@ -2095,15 +2228,20 @@
                     // Render messages
                     renderViewerMessages();
 
-                    // Start sync polling (BUG-3 FIX: now size-based via /api/chat/check)
+                    // Start sync polling
                     startPolling();
 
                 } catch (err) {
                     console.error(err);
                     submitBtn.disabled = false;
-                    submitBtn.innerHTML = '<i class="fa-solid fa-key"></i> Decrypt & Open Chat';
+                    modal.style.display = 'flex';
+                    if (myParticipantToken) {
+                        submitBtn.innerHTML = '<i class="fa-solid fa-user-plus"></i> Join Chat';
+                    } else {
+                        submitBtn.innerHTML = '<i class="fa-solid fa-key"></i> Decrypt & Open Chat';
+                    }
                     passInput.select();
-                    showToast("Decryption failed: Incorrect password or corrupted payload.", true);
+                    showToast(err.message || "Decryption failed.", true);
                 }
             };
 
@@ -2117,6 +2255,8 @@
                 passInput.value = tempPassword;
                 sessionStorage.removeItem('temp_chat_password');
                 attemptDecryption();
+            } else {
+                initModalAndFlow();
             }
         }
 

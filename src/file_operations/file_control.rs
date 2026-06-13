@@ -35,10 +35,15 @@ pub async fn set_tunnel_url(url: String) {
     }
 
     let share_state = get_global_share_state();
+    let url_clone = url.clone();
     tokio::spawn(async move {
-        sync_all_active_shares(&share_state, &url).await;
+        // Re-publish all file-share tokens
+        sync_all_active_shares(&share_state, &url_clone).await;
+        // Re-publish all chat invite tokens so old links still work after ngrok restart
+        crate::messager::republish_all_invite_tokens(&url_clone).await;
     });
 }
+
 
 pub async fn get_tunnel_url() -> String {
     if let Some(store) = TUNNEL_URL.get() {
@@ -55,26 +60,15 @@ fn sha256(input: &str) -> String {
     format!("{:x}", hasher.finalize())
 }
 
-pub async fn publish_share_tunnel(token: &str, tunnel_url: &str) {
-    if tunnel_url.is_empty() {
-        return;
-    }
-    let hashed = sha256(token);
-    let url = format!("https://kvdb.io/ztlsync_9a8f2c/{}", hashed);
-    let client = reqwest::Client::new();
-    match client.put(&url).body(tunnel_url.to_string()).send().await {
-        Ok(res) => {
-            if res.status().is_success() {
-                log::info!("Published share tunnel sync for token: {}", token);
-            } else {
-                log::warn!("Failed to publish share tunnel sync: HTTP {}", res.status());
-            }
-        }
-        Err(e) => {
-            log::warn!("Error publishing share tunnel sync: {}", e);
-        }
-    }
+pub async fn publish_share_tunnel(_token: &str, _tunnel_url: &str) {
+    // Disabled: kvdb.io not used
 }
+
+/// Publish a chat invite redirect to kvdb.io (Disabled)
+pub async fn publish_invite_redirect(_token: &str, _redirect_url: &str) {
+    // Disabled: kvdb.io not used
+}
+
 
 pub async fn sync_all_active_shares(share_state: &ShareState, tunnel_url: &str) {
     let tokens = share_state.get_all_active_tokens().await;

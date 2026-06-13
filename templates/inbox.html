@@ -386,6 +386,7 @@
         <span class="logo-badge">Inbox</span>
     </div>
     <div class="header-actions">
+        <button class="btn btn-secondary" id="inviteFriendBtn" style="display:none; background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.25); color: #10b981;"><i class="fa-solid fa-user-plus"></i> Invite Friend</button>
         <a href="/" class="btn btn-secondary"><i class="fa-solid fa-folder"></i> Files</a>
         <button class="btn btn-primary" id="newChatBtn"><i class="fa-solid fa-plus"></i> New Chat</button>
     </div>
@@ -424,7 +425,7 @@
 <div class="modal-overlay" id="newChatModal" style="display:none;">
     <div class="modal-card">
         <h2><i class="fa-solid fa-comment-plus" style="color:var(--cyan);margin-right:0.5rem;"></i>New Conversation</h2>
-        <p>Create a new encrypted chat. You'll get an invite link to share with the other person.</p>
+        <p>Create a new encrypted chat. The system will automatically secure it with end-to-end encryption.</p>
 
         <div class="type-tabs">
             <button class="type-tab active" id="tab1on1">
@@ -438,14 +439,6 @@
         <div class="form-group">
             <label for="newConvTitle">Conversation Title</label>
             <input type="text" id="newConvTitle" class="form-input" placeholder="e.g. Chat with Bob">
-        </div>
-        <div class="form-group">
-            <label for="newConvPassword">Encryption Password</label>
-            <input type="password" id="newConvPassword" class="form-input" placeholder="Strong password for this chat...">
-        </div>
-        <div class="form-group">
-            <label for="newConvPasswordConfirm">Confirm Password</label>
-            <input type="password" id="newConvPasswordConfirm" class="form-input" placeholder="Verify password...">
         </div>
 
         <!-- Group only: participant list -->
@@ -465,6 +458,31 @@
         <div class="modal-actions">
             <button class="btn btn-primary" id="createConvBtn"><i class="fa-solid fa-lock"></i> Create & Open</button>
             <button class="btn btn-secondary" id="cancelNewChatBtn">Cancel</button>
+        </div>
+    </div>
+</div>
+
+<!-- Invite Friend Modal -->
+<div class="modal-overlay" id="inviteModal" style="display:none;">
+    <div class="modal-card">
+        <h2><i class="fa-solid fa-user-plus" style="color:var(--cyan);margin-right:0.5rem;"></i>Invite a Friend</h2>
+        <p>Generate a secure, one-time invite link for this conversation.</p>
+        
+        <div class="form-group" id="inviteInputArea">
+            <label for="inviteGuestName">Friend's Name / Alias</label>
+            <input type="text" id="inviteGuestName" class="form-input" placeholder="e.g. Bob">
+            <button class="btn btn-primary" id="generateInviteBtn" style="margin-top: 1rem;"><i class="fa-solid fa-link"></i> Generate Link</button>
+        </div>
+        
+        <div class="form-group" id="inviteResultArea" style="display:none;">
+            <label for="inviteLinkResult">Invite Link (Stable)</label>
+            <input type="text" id="inviteLinkResult" class="form-input" readonly onclick="this.select()">
+            <p style="font-size:0.75rem; color:var(--text2); margin-top:0.5rem;">This link uses kvdb.io and will automatically redirect to your current server, surviving ngrok restarts.</p>
+            <button class="btn btn-primary" id="copyInviteLinkBtn" style="margin-top: 1rem;"><i class="fa-solid fa-copy"></i> Copy Link</button>
+        </div>
+        
+        <div class="modal-actions" style="margin-top: 1rem;">
+            <button class="btn btn-secondary" id="closeInviteModalBtn" style="width:100%;">Close</button>
         </div>
     </div>
 </div>
@@ -567,7 +585,7 @@ function renderConvList(list) {
 
     // Filter by search
     const q = document.getElementById('searchInput').value.toLowerCase();
-    const filtered = q ? list.filter(c => c.filename.toLowerCase().includes(q) || c.id.toLowerCase().includes(q)) : list;
+    const filtered = q ? list.filter(c => c.title.toLowerCase().includes(q) || c.id.toLowerCase().includes(q)) : list;
 
     if (filtered.length === 0) {
         container.innerHTML = '';
@@ -583,7 +601,7 @@ function renderConvList(list) {
         item.className = 'conv-item' + (conv.id === activeConvId ? ' active' : '');
         item.dataset.convId = conv.id;
 
-        const displayName = conv.id; // TODO: decrypt title for display
+        const displayName = conv.title || conv.id;
         const initials = displayName.substring(0, 2).toUpperCase();
         const color = avatarColor(displayName);
 
@@ -594,7 +612,7 @@ function renderConvList(list) {
         item.innerHTML = `
             <div class="conv-avatar" style="background:${color};">${initials}</div>
             <div class="conv-info">
-                <div class="conv-name">${conv.filename.replace('.chat', '')}</div>
+                <div class="conv-name">${displayName}</div>
                 <div class="conv-preview">🔒 Encrypted conversation</div>
             </div>
             <div class="conv-meta">
@@ -618,6 +636,9 @@ function openConversation(conv) {
     document.querySelectorAll('.conv-item').forEach(el => {
         el.classList.toggle('active', el.dataset.convId === conv.id);
     });
+
+    // Show invite friend button in header since a conversation is active now
+    document.getElementById('inviteFriendBtn').style.display = 'inline-flex';
 
     // Show iframe
     const paneEmpty = document.getElementById('chatPaneEmpty');
@@ -680,25 +701,20 @@ function renderParticipantTags() {
 
 document.getElementById('createConvBtn').onclick = async () => {
     const title = document.getElementById('newConvTitle').value.trim() || 'New Chat';
-    const password = document.getElementById('newConvPassword').value;
-    const confirm = document.getElementById('newConvPasswordConfirm').value;
-
-    if (!password) return showToast('Enter an encryption password', true);
-    if (password !== confirm) return showToast('Passwords do not match', true);
 
     const createBtn = document.getElementById('createConvBtn');
     createBtn.disabled = true;
     createBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Creating...';
 
     try {
-        // 1. Create conversation on server (gets a UUID file path)
+        // 1. Create conversation on server (gets a UUID and auto-generated password)
         const createRes = await fetch('/api/chat/create', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ title, conv_type: convType })
         });
         if (!createRes.ok) throw new Error(await createRes.text());
-        const { conv_id, file_path } = await createRes.json();
+        const { conv_id, auto_password } = await createRes.json();
 
         // 2. Build initial manifest
         const manifest = {
@@ -713,11 +729,11 @@ document.getElementById('createConvBtn').onclick = async () => {
             messages: []
         };
 
-        // 3. Package as encrypted container
+        // 3. Package as encrypted container using the auto-password
         const zip = new JSZip();
         zip.file('manifest.json', JSON.stringify(manifest, null, 2));
         const zipBytes = await zip.generateAsync({ type: 'arraybuffer' });
-        const encContainer = await encryptContainer(zipBytes, password);
+        const encContainer = await encryptContainer(zipBytes, auto_password);
 
         // 4. Upload to server
         const saveRes = await fetch(`/api/chat/save-conv?conv=${encodeURIComponent(conv_id)}`, {
@@ -733,8 +749,6 @@ document.getElementById('createConvBtn').onclick = async () => {
         await loadConversations();
         const newConv = conversations.find(c => c.id === conv_id);
         if (newConv) {
-            // Store password temporarily for auto-decrypt
-            sessionStorage.setItem('temp_chat_password', password);
             openConversation(newConv);
         }
     } catch (err) {
@@ -744,6 +758,69 @@ document.getElementById('createConvBtn').onclick = async () => {
         createBtn.disabled = false;
         createBtn.innerHTML = '<i class="fa-solid fa-lock"></i> Create & Open';
     }
+};
+
+// ── Invite Friend Modal ───────────────────────────────────────────
+
+const inviteModal = document.getElementById('inviteModal');
+const inviteFriendBtn = document.getElementById('inviteFriendBtn');
+const closeInviteModalBtn = document.getElementById('closeInviteModalBtn');
+const generateInviteBtn = document.getElementById('generateInviteBtn');
+const copyInviteLinkBtn = document.getElementById('copyInviteLinkBtn');
+const inviteGuestNameInput = document.getElementById('inviteGuestName');
+const inviteLinkResult = document.getElementById('inviteLinkResult');
+const inviteInputArea = document.getElementById('inviteInputArea');
+const inviteResultArea = document.getElementById('inviteResultArea');
+
+inviteFriendBtn.onclick = () => {
+    if (!activeConvId) return;
+    inviteGuestNameInput.value = '';
+    inviteInputArea.style.display = 'block';
+    inviteResultArea.style.display = 'none';
+    inviteModal.style.display = 'flex';
+    inviteGuestNameInput.focus();
+};
+
+closeInviteModalBtn.onclick = () => {
+    inviteModal.style.display = 'none';
+};
+
+generateInviteBtn.onclick = async () => {
+    const guestName = inviteGuestNameInput.value.trim();
+    if (!guestName) return showToast('Enter friend name / alias', true);
+    
+    generateInviteBtn.disabled = true;
+    generateInviteBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Generating...';
+    
+    try {
+        const res = await fetch('/api/chat/invite', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                conv_id: activeConvId,
+                display_name: guestName
+            })
+        });
+        if (!res.ok) throw new Error(await res.text());
+        
+        const data = await res.json();
+        inviteLinkResult.value = data.stable_invite_url;
+        inviteInputArea.style.display = 'none';
+        inviteResultArea.style.display = 'block';
+        showToast('Invite link generated!');
+    } catch (e) {
+        console.error(e);
+        showToast('Failed to generate invite: ' + e.message, true);
+    } finally {
+        generateInviteBtn.disabled = false;
+        generateInviteBtn.innerHTML = '<i class="fa-solid fa-link"></i> Generate Link';
+    }
+};
+
+copyInviteLinkBtn.onclick = () => {
+    inviteLinkResult.select();
+    navigator.clipboard.writeText(inviteLinkResult.value);
+    showToast('Link copied to clipboard!');
 };
 
 // ── Search ────────────────────────────────────────────────────────

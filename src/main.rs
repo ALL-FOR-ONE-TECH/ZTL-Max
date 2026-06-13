@@ -297,6 +297,9 @@ async fn main() -> std::io::Result<()> {
     let share_state = web::Data::from(crate::file_operations::file_control::get_global_share_state());
     let room_map_data = web::Data::new(room_map.clone());
 
+    // Initialize messenger state from disk
+    messager::init_messenger().await;
+
     // Setup server
     let server_address = format!("0.0.0.0:{}", actual_port);
     info!("Service on {}", server_address);
@@ -374,6 +377,8 @@ async fn main() -> std::io::Result<()> {
             .service(messager::get_chat_raw_api)
             .service(messager::heartbeat_api)
             .service(messager::presence_api)
+            .service(messager::validate_token_api)
+            .service(messager::get_auto_password_api)
     })
 
     .bind(&server_address)?
