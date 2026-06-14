@@ -300,6 +300,10 @@ async fn main() -> std::io::Result<()> {
     // Initialize messenger state from disk
     messager::init_messenger().await;
 
+    // Pre-generate VAPID keys (persisted to disk, survives restarts)
+    let _ = messager::web_push::get_or_init_vapid();
+    info!("VAPID keys ready for Web Push");
+
     // Setup server
     let server_address = format!("0.0.0.0:{}", actual_port);
     info!("Service on {}", server_address);
@@ -311,6 +315,91 @@ async fn main() -> std::io::Result<()> {
 
     // Start self-destruct timer (5 hours)
     tokio::spawn(start_self_destruct_timer(Duration::from_secs(18000)));
+
+    // ── Service worker script (embedded inline) ─────────────────────────────
+    async fn sw_js() -> HttpResponse {
+        // Language: JavaScript — served at /sw.js for Web Push notifications
+        const SW_SRC: &str = r###"
+// ZTL Service Worker — handles Web Push notifications for chat reconnection
+// When the host's ngrok URL changes, a push is sent to this SW
+// which shows a notification and stores the new URL for auto-redirect.
+
+const DB_NAME = 'ztl_sw';
+const DB_STORE = 'pending_redirect';
+
+self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+
+self.addEventListener('push', function(event) {
+    if (!event.data) return;
+
+    let data;
+    try { data = event.data.json(); } catch(_) { data = { title: 'ZTL Update', body: event.data.text() }; }
+
+    const title   = data.title || 'ZTL Chat Update';
+    const body    = data.body  || 'Your chat link has been updated. Tap to reconnect.';
+    const url     = data.url   || '/';
+    const tok     = data.tok   || '';
+    const conv_id = data.conv_id || '';
+
+    // Store new URL in IndexedDB so the chat tab can pick it up on next load
+    event.waitUntil(
+        storeRedirect(tok, conv_id, url).then(() => {
+            return self.registration.showNotification(title, {
+                body,
+                icon: '/favicon.ico',
+                badge: '/favicon.ico',
+                tag: 'ztl-reconnect-' + conv_id,
+                renotify: true,
+                data: { url, tok, conv_id },
+                actions: [{ action: 'open', title: '🔗 Open Chat' }]
+            });
+        })
+    );
+});
+
+self.addEventListener('notificationclick', function(event) {
+    event.notification.close();
+    const url = event.notification.data && event.notification.data.url;
+    if (!url) return;
+    event.waitUntil(
+        self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(clients => {
+            // If a ZTL tab is open, focus it and postMessage the new URL
+            for (const client of clients) {
+                if (client.url && client.url.includes('/chat')) {
+                    client.focus();
+                    client.postMessage({ type: 'ZTL_NEW_URL', url, tok: event.notification.data.tok, conv_id: event.notification.data.conv_id });
+                    return;
+                }
+            }
+            // Otherwise open a new tab
+            return self.clients.openWindow(url);
+        })
+    );
+});
+
+// ── IndexedDB helper ──────────────────────────────────────────────────────────
+function storeRedirect(tok, conv_id, url) {
+    return new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = e => e.target.result.createObjectStore(DB_STORE, { keyPath: 'tok' });
+        req.onerror = () => reject(req.error);
+        req.onsuccess = e => {
+            const db = e.target.result;
+            const tx = db.transaction(DB_STORE, 'readwrite');
+            tx.objectStore(DB_STORE).put({ tok, conv_id, url, ts: Date.now() });
+            tx.oncomplete = resolve;
+            tx.onerror = () => reject(tx.error);
+        };
+    });
+}
+"###;
+        HttpResponse::Ok()
+            .content_type("application/javascript; charset=utf-8")
+            .append_header(("Service-Worker-Allowed", "/"))
+            .body(SW_SRC)
+    }
+
 
     let server = HttpServer::new(move || {
         App::new()
@@ -379,7 +468,15 @@ async fn main() -> std::io::Result<()> {
             .service(messager::presence_api)
             .service(messager::validate_token_api)
             .service(messager::get_auto_password_api)
+            .service(messager::vapid_public_key_api)
+            .service(messager::push_subscribe_api)
+            // Service Worker script — must be at root scope for push to work
+            .service(
+                web::resource("/sw.js")
+                    .route(web::get().to(sw_js))
+            )
     })
+
 
     .bind(&server_address)?
     .run();

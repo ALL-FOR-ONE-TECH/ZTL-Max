@@ -2464,8 +2464,8 @@
                         await downloadAndUpdateChat();
                     }
                 } catch (e) {
-                    // Server may be temporarily unreachable (ngrok restart) — try recovery
-                    await checkResilientTunnel();
+                    // Server unreachable (ngrok restart / 503) — show reconnect banner
+                    showReconnectBanner();
                 }
                 return;
             }
@@ -2606,37 +2606,230 @@
             }
         }
 
-        // ─── Ngrok Resilient Tunnel Notification (survives URL changes) ─────────────
-        // When the server's ngrok URL changes:
-        // 1. Rust publishes new URL to kvdb.io keyed by the share token / participant token
-        // 2. On fetch failure, we check kvdb.io for a new URL and redirect
-        // 3. Guest's tab auto-reconnects without needing a new invite link
+        // ─── ZTL Web Push — Self-Healing Tunnel Recovery ─────────────────────────
+        // When ngrok resets and the host's URL changes:
+        //   1. Rust calls republish_all_invite_tokens(new_url)
+        //   2. For each saved push subscription → send Web Push notification
+        //   3. Guest's Chrome wakes (even if tab closed) → notification appears
+        //   4. Tap notification → open new chat URL with same credentials
+        //   5. localStorage has saved password → auto-decrypt immediately
 
-        async function checkResilientTunnel() {
-            const urlParams = new URLSearchParams(window.location.search);
-            let stableToken = urlParams.get('share_token') || myParticipantToken;
-            if (!stableToken && window.location.pathname.startsWith('/s/')) {
-                stableToken = window.location.pathname.split('/')[2];
+        let _swRegistration = null;
+        let _reconnectBannerShown = false;
+        let _reconnectCountdown = null;
+
+        // Show a banner when the server is unreachable (ngrok restarted)
+        function showReconnectBanner() {
+            if (_reconnectBannerShown) return;
+            _reconnectBannerShown = true;
+
+            // Remove any old banner
+            const old = document.getElementById('ztl-reconnect-banner');
+            if (old) old.remove();
+
+            const banner = document.createElement('div');
+            banner.id = 'ztl-reconnect-banner';
+            banner.style.cssText = `
+                position: fixed; bottom: 1.5rem; left: 50%; transform: translateX(-50%);
+                background: linear-gradient(135deg, #1a1b2e, #2d1b69);
+                border: 1px solid rgba(124,58,237,0.5);
+                border-radius: 1rem; padding: 1.25rem 2rem;
+                color: #f8fafc; font-family: Inter, sans-serif;
+                box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+                z-index: 9999; text-align: center; max-width: 420px; width: 90%;
+                animation: slideUp 0.4s ease;
+            `;
+            banner.innerHTML = `
+                <div style="font-size:1.5rem; margin-bottom:0.5rem;">📡</div>
+                <div style="font-weight:700; margin-bottom:0.35rem; color:#a78bfa;">Host server restarted</div>
+                <div style="font-size:0.85rem; color:#94a3b8; margin-bottom:0.75rem;">
+                    ZTL is getting a new link. If you allowed notifications,<br>
+                    <strong style="color:#c4b5fd;">Chrome will alert you automatically.</strong>
+                </div>
+                <div id="ztl-retry-msg" style="font-size:0.8rem; color:#64748b;">Retrying in <span id="ztl-retry-count">10</span>s...</div>
+            `;
+            document.body.appendChild(banner);
+
+            // Add slide-up animation
+            if (!document.getElementById('ztl-banner-style')) {
+                const s = document.createElement('style');
+                s.id = 'ztl-banner-style';
+                s.textContent = `@keyframes slideUp { from { opacity:0; transform:translateX(-50%) translateY(20px); } to { opacity:1; transform:translateX(-50%) translateY(0); } }`;
+                document.head.appendChild(s);
             }
-            if (!stableToken) return;
 
-            try {
-                const hashHex = await sha256(stableToken);
-                const kvUrl = `https://kvdb.io/ztlsync_9a8f2c/${hashHex}`;
-                const res = await fetch(kvUrl);
-                if (res.ok) {
-                    const newTunnelUrl = (await res.text()).trim();
-                    if (newTunnelUrl && !newTunnelUrl.includes(window.location.host)) {
-                        const newOrigin = newTunnelUrl.replace(/\/$/, '');
-                        const newLocation = newOrigin + window.location.pathname + window.location.search;
-                        console.log("Ngrok tunnel changed! Auto-reconnecting to:", newLocation);
-                        showToast("Connection restored — reconnecting...");
-                        setTimeout(() => window.location.replace(newLocation), 1200);
+            // Countdown and auto-retry
+            let seconds = 10;
+            const countEl = document.getElementById('ztl-retry-count');
+            _reconnectCountdown = setInterval(async () => {
+                seconds--;
+                if (countEl) countEl.textContent = seconds;
+                if (seconds <= 0) {
+                    clearInterval(_reconnectCountdown);
+                    if (countEl) countEl.parentElement.textContent = 'Retrying...';
+                    // Try polling once more
+                    try {
+                        const headers = {};
+                        if (myParticipantToken) headers['X-Participant-Token'] = myParticipantToken;
+                        const res = await fetch(
+                            `/api/chat/check?conv=${encodeURIComponent(myConversationId)}&count=0`,
+                            { headers, signal: AbortSignal.timeout(5000) }
+                        );
+                        if (res.ok) {
+                            // Server is back!
+                            banner.remove();
+                            _reconnectBannerShown = false;
+                            showToast('✅ Server reconnected!');
+                            await downloadAndUpdateChat();
+                        } else {
+                            // Reset for next try
+                            _reconnectBannerShown = false;
+                        }
+                    } catch(_) {
+                        _reconnectBannerShown = false;
                     }
                 }
-            } catch (e) {
-                console.warn("Tunnel lookup failed:", e);
+            }, 1000);
+        }
+
+        async function registerPushAndSubscribe(inviteToken) {
+            if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+                console.warn('WebPush: Not supported in this browser.');
+                return;
             }
+
+            try {
+                // Register service worker at root scope
+                const reg = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+                _swRegistration = reg;
+                console.log('ZTL SW registered:', reg.scope);
+
+                // Ask for notification permission
+                const perm = await Notification.requestPermission();
+                if (perm !== 'granted') {
+                    console.warn('WebPush: Notification permission denied.');
+                    showToast('⚠️ Notifications blocked — you won\'t get auto-reconnect alerts');
+                    return;
+                }
+
+                // Fetch VAPID public key from server
+                const keyRes = await fetch('/api/chat/vapid-public-key');
+                if (!keyRes.ok) { console.warn('WebPush: could not get VAPID key'); return; }
+                const keyData = await keyRes.json();
+                const vapidKey = urlBase64ToUint8Array(keyData.public_key);
+
+                // Subscribe to push
+                const subscription = await reg.pushManager.subscribe({
+                    userVisibleOnly: true,
+                    applicationServerKey: vapidKey
+                });
+
+                // POST subscription to server, keyed by invite token
+                const subJson = subscription.toJSON();
+                const postRes = await fetch(`/api/chat/push-subscribe?tok=${encodeURIComponent(inviteToken)}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(subJson)
+                });
+
+                if (postRes.ok) {
+                    console.log('ZTL WebPush: subscription saved to server ✅');
+                    showToast('🔔 Auto-reconnect enabled — Chrome will alert you if the link changes');
+                } else {
+                    console.warn('WebPush: server rejected subscription', await postRes.text());
+                }
+            } catch (err) {
+                console.warn('WebPush setup failed (non-fatal):', err);
+            }
+        }
+
+        // Convert URL-safe base64 (no padding) to Uint8Array for VAPID
+        function urlBase64ToUint8Array(base64String) {
+            const padding = '='.repeat((4 - base64String.length % 4) % 4);
+            const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+            const rawData = atob(base64);
+            return Uint8Array.from([...rawData].map(c => c.charCodeAt(0)));
+        }
+
+        // Listen for messages from SW (when tab is open and push arrives)
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.addEventListener('message', (event) => {
+                const d = event.data;
+                if (d && d.type === 'ZTL_NEW_URL') {
+                    console.log('ZTL SW: received new tunnel URL via message:', d.url);
+                    showToast('🔄 ZTL reconnected — redirecting...');
+                    if (d.conv_id && d.tok) {
+                        const storedCreds = (() => {
+                            try { return JSON.parse(localStorage.getItem(`ztl_chat_creds_${d.conv_id}`) || 'null'); } catch(_){return null;}
+                        })();
+                        if (storedCreds) {
+                            storedCreds.token = d.tok;
+                            localStorage.setItem(`ztl_chat_creds_${d.conv_id}`, JSON.stringify(storedCreds));
+                        }
+                    }
+                    setTimeout(() => window.location.replace(d.url), 1500);
+                }
+            });
+        }
+
+        // Check IndexedDB for a pending redirect (SW stored it while tab was closed)
+        async function checkPendingRedirect() {
+            if (!window.indexedDB) return;
+            const urlParams = new URLSearchParams(window.location.search);
+            const myTok = urlParams.get('tok') || myParticipantToken;
+            if (!myTok) return;
+
+            try {
+                await new Promise((resolve) => {
+                    const req = indexedDB.open('ztl_sw', 1);
+                    req.onupgradeneeded = e => e.target.result.createObjectStore('pending_redirect', { keyPath: 'tok' });
+                    req.onerror = () => resolve();
+                    req.onsuccess = e => {
+                        const db = e.target.result;
+                        const tx = db.transaction('pending_redirect', 'readwrite');
+                        const store = tx.objectStore('pending_redirect');
+                        const getReq = store.get(myTok);
+                        getReq.onsuccess = () => {
+                            const record = getReq.result;
+                            if (record && record.url && !record.url.includes(window.location.host)) {
+                                store.delete(myTok);
+                                tx.oncomplete = () => {
+                                    showToast('🔄 Reconnecting to updated ZTL link...');
+                                    setTimeout(() => window.location.replace(record.url), 1000);
+                                };
+                            }
+                            resolve();
+                        };
+                        getReq.onerror = () => resolve();
+                    };
+                });
+            } catch(e) {
+                console.warn('ZTL pending redirect check failed:', e);
+            }
+        }
+
+        // ─── Push registration: fires when DOM ready OR already loaded ───────────
+        function tryRegisterPush() {
+            const urlParams = new URLSearchParams(window.location.search);
+            const guestTok = urlParams.get('tok');
+            if (guestTok && window.location.pathname === '/chat/join') {
+                // Delay 3s to let the join/decrypt flow complete first
+                setTimeout(() => registerPushAndSubscribe(guestTok), 3000);
+            }
+        }
+
+        // FIX: Guard against DOMContentLoaded having already fired before this script ran
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', async () => {
+                await checkPendingRedirect();
+                tryRegisterPush();
+            });
+        } else {
+            // DOM already loaded — run immediately (async tick to not block render)
+            (async () => {
+                await checkPendingRedirect();
+                tryRegisterPush();
+            })();
         }
 
     </script>

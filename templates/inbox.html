@@ -470,14 +470,26 @@
         
         <div class="form-group" id="inviteInputArea">
             <label for="inviteGuestName">Friend's Name / Alias</label>
-            <input type="text" id="inviteGuestName" class="form-input" placeholder="e.g. Bob">
+            <input type="text" id="inviteGuestName" class="form-input" placeholder="e.g. Bob" style="margin-bottom:1rem;">
+            
+            <label for="inviteNotifyChannel">Auto-Send Link Updates (Optional)</label>
+            <select id="inviteNotifyChannel" class="form-input" style="margin-bottom:0.5rem; background:rgba(0,0,0,0.3); border:1px solid rgba(255,255,255,0.1); color:white; padding:0.5rem; width:100%; border-radius:6px;">
+                <option value="">Do not auto-send (Copy link manually)</option>
+                <option value="telegram_c1">Telegram Channel 1 (Configured Bot)</option>
+                <option value="telegram_c2">Telegram Channel 2 (Configured Bot)</option>
+                <option value="telegram_custom">Custom Telegram Chat ID (Group or Personal)</option>
+                <option value="webhook_env">Global Discord/Slack Webhook (from .env)</option>
+                <option value="webhook_custom">Custom Discord/Slack Webhook URL</option>
+            </select>
+            <input type="text" id="inviteNotifyCustom" class="form-input" placeholder="Enter custom Webhook URL or Telegram Chat ID..." style="display:none; margin-top:0.5rem; margin-bottom:1rem;">
+            
             <button class="btn btn-primary" id="generateInviteBtn" style="margin-top: 1rem;"><i class="fa-solid fa-link"></i> Generate Link</button>
         </div>
         
         <div class="form-group" id="inviteResultArea" style="display:none;">
-            <label for="inviteLinkResult">Invite Link (Stable)</label>
+            <label for="inviteLinkResult">Invite Link</label>
             <input type="text" id="inviteLinkResult" class="form-input" readonly onclick="this.select()">
-            <p style="font-size:0.75rem; color:var(--text2); margin-top:0.5rem;">This link uses kvdb.io and will automatically redirect to your current server, surviving ngrok restarts.</p>
+            <p style="font-size:0.75rem; color:var(--text2); margin-top:0.5rem;">This direct link connects to your ZTL instance. If ngrok resets, the link update is automatically broadcasted to the chosen channel.</p>
             <button class="btn btn-primary" id="copyInviteLinkBtn" style="margin-top: 1rem;"><i class="fa-solid fa-copy"></i> Copy Link</button>
         </div>
         
@@ -771,10 +783,26 @@ const inviteGuestNameInput = document.getElementById('inviteGuestName');
 const inviteLinkResult = document.getElementById('inviteLinkResult');
 const inviteInputArea = document.getElementById('inviteInputArea');
 const inviteResultArea = document.getElementById('inviteResultArea');
+const inviteNotifyChannel = document.getElementById('inviteNotifyChannel');
+const inviteNotifyCustom = document.getElementById('inviteNotifyCustom');
+
+inviteNotifyChannel.onchange = () => {
+    const val = inviteNotifyChannel.value;
+    if (val === 'telegram_custom' || val === 'webhook_custom') {
+        inviteNotifyCustom.style.display = 'block';
+        inviteNotifyCustom.placeholder = val === 'telegram_custom' ? 'e.g. 12345678' : 'e.g. https://discord.com/api/webhooks/...';
+        inviteNotifyCustom.value = '';
+    } else {
+        inviteNotifyCustom.style.display = 'none';
+    }
+};
 
 inviteFriendBtn.onclick = () => {
     if (!activeConvId) return;
     inviteGuestNameInput.value = '';
+    inviteNotifyChannel.value = '';
+    inviteNotifyCustom.value = '';
+    inviteNotifyCustom.style.display = 'none';
     inviteInputArea.style.display = 'block';
     inviteResultArea.style.display = 'none';
     inviteModal.style.display = 'flex';
@@ -789,6 +817,25 @@ generateInviteBtn.onclick = async () => {
     const guestName = inviteGuestNameInput.value.trim();
     if (!guestName) return showToast('Enter friend name / alias', true);
     
+    let notifyVal = null;
+    const chan = inviteNotifyChannel.value;
+    if (chan === 'telegram_c1') {
+        notifyVal = 'telegram:c1';
+    } else if (chan === 'telegram_c2') {
+        notifyVal = 'telegram:c2';
+    } else if (chan === 'telegram_custom') {
+        const val = inviteNotifyCustom.value.trim();
+        if (!val) return showToast('Enter custom Telegram Chat ID', true);
+        notifyVal = 'telegram:' + val;
+    } else if (chan === 'webhook_env') {
+        notifyVal = 'webhook:env';
+    } else if (chan === 'webhook_custom') {
+        const val = inviteNotifyCustom.value.trim();
+        if (!val) return showToast('Enter custom Webhook URL', true);
+        if (!val.startsWith('http')) return showToast('Invalid Webhook URL', true);
+        notifyVal = 'webhook:' + val;
+    }
+
     generateInviteBtn.disabled = true;
     generateInviteBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Generating...';
     
@@ -798,7 +845,8 @@ generateInviteBtn.onclick = async () => {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 conv_id: activeConvId,
-                display_name: guestName
+                display_name: guestName,
+                notify_channel: notifyVal
             })
         });
         if (!res.ok) throw new Error(await res.text());

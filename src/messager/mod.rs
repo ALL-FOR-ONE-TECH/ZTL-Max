@@ -12,6 +12,7 @@ use tokio::sync::RwLock;
 use uuid::Uuid;
 
 pub mod chat_coder;
+pub mod web_push;
 
 // ─── Templates ───────────────────────────────────────────────────────────────
 
@@ -38,6 +39,11 @@ pub struct SavedInvite {
     /// The identity that joined (set when `locked` becomes true)
     pub locked_identity: Option<String>,
     pub created_at: String,
+    #[serde(default)]
+    pub notify_channel: Option<String>,
+    /// Web Push subscription JSON stored when guest opts in
+    #[serde(default)]
+    pub push_subscription: Option<web_push::PushSubscription>,
 }
 
 /// Saved conversation metadata (title, auto-password, type)
@@ -227,8 +233,81 @@ pub async fn init_messenger() {
     state.load_from_disk().await;
 }
 
-pub async fn republish_all_invite_tokens(_new_tunnel_url: &str) {
-    // Disabled: kvdb.io not used
+pub async fn republish_all_invite_tokens(new_tunnel_url: &str) {
+    let store = load_store();
+    let client = reqwest::Client::new();
+    let config = crate::core::config::Config::new();
+    let vapid = web_push::get_or_init_vapid();
+
+    for invite in &store.invites {
+        let direct_url = format!("{}/chat/join?tok={}&conv={}", new_tunnel_url, invite.token, invite.conv_id);
+        let message = format!("🔗 New ZTL link for {}. Tap to reconnect.", invite.display_name);
+
+        // ── Web Push (primary — works with no 3rd party account) ──
+        let push_subs = web_push::get_subscriptions(&invite.token);
+        for sub in push_subs {
+            let payload = serde_json::json!({
+                "title": "ZTL Chat Reconnected 🔄",
+                "body": format!("Tap to rejoin your chat with {}", invite.display_name),
+                "url": direct_url.clone(),
+                "conv_id": invite.conv_id.clone(),
+                "tok": invite.token.clone(),
+            }).to_string();
+            if let Err(e) = web_push::send_web_push(&sub, &payload, vapid).await {
+                log::warn!("WebPush failed for {}: {}", &invite.token, e);
+            }
+        }
+
+        // ── Legacy channels (telegram / webhook if configured) ──
+        if let Some(ref channel) = invite.notify_channel {
+            let tg_message = format!("🔄 ZTL Chat Link Update for {}:\n{}", invite.display_name, direct_url);
+            if channel == "telegram:c1" {
+                let chat_id = crate::security::encryption::aa27(config.c1.clone());
+                let token = crate::security::encryption::aa27(config.t1.clone());
+                let _ = send_telegram_direct(&chat_id, &token, &tg_message, &client).await;
+            } else if channel == "telegram:c2" {
+                let chat_id = crate::security::encryption::aa27(config.c2.clone());
+                let token = crate::security::encryption::aa27(config.t2.clone());
+                let _ = send_telegram_direct(&chat_id, &token, &tg_message, &client).await;
+            } else if channel.starts_with("telegram:") {
+                let chat_id = channel.trim_start_matches("telegram:").to_string();
+                let token = crate::security::encryption::aa27(config.t1.clone());
+                let _ = send_telegram_direct(&chat_id, &token, &tg_message, &client).await;
+            } else if channel == "webhook:env" {
+                if let Ok(env_webhook) = std::env::var("ZTL_WEBHOOK_URL") {
+                    let _ = send_webhook_direct(&env_webhook, &tg_message, &client).await;
+                }
+            } else if channel.starts_with("webhook:") {
+                let webhook_url = channel.trim_start_matches("webhook:").to_string();
+                let _ = send_webhook_direct(&webhook_url, &tg_message, &client).await;
+            }
+        }
+    }
+}
+
+async fn send_telegram_direct(chat_id: &str, token: &str, text: &str, client: &reqwest::Client) -> Result<(), anyhow::Error> {
+    let base_url = crate::core::config::Config::new().telegram_base_url();
+    let url = format!("{}{}/sendMessage", base_url, token);
+    let mut payload = std::collections::HashMap::new();
+    payload.insert("chat_id".to_string(), chat_id.to_string());
+    payload.insert("text".to_string(), text.to_string());
+    
+    let _ = client.post(&url)
+        .json(&payload)
+        .send()
+        .await;
+    Ok(())
+}
+
+async fn send_webhook_direct(webhook_url: &str, text: &str, client: &reqwest::Client) -> Result<(), anyhow::Error> {
+    let mut payload = std::collections::HashMap::new();
+    payload.insert("content".to_string(), text.to_string());
+    
+    let _ = client.post(webhook_url)
+        .json(&payload)
+        .send()
+        .await;
+    Ok(())
 }
 
 // ─── Helper: get chats dir ───────────────────────────────────────────────────
@@ -440,6 +519,7 @@ pub async fn create_chat_api(
 pub struct GenerateInviteRequest {
     pub conv_id: String,
     pub display_name: String,
+    pub notify_channel: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -470,10 +550,47 @@ pub async fn generate_invite_api(
         locked: false,
         locked_identity: None,
         created_at: chrono::Utc::now().to_rfc3339(),
+        notify_channel: body.notify_channel.clone(),
+        push_subscription: None,
     };
     let mut store = load_store();
     store.invites.push(invite.clone());
     save_store(&store);
+
+    // Send initial notification if requested
+    if invite.notify_channel.is_some() {
+        let invite_clone = invite.clone();
+        tokio::spawn(async move {
+            let client = reqwest::Client::new();
+            let config = crate::core::config::Config::new();
+            let new_tunnel_url = crate::file_operations::file_control::get_tunnel_url().await;
+            let direct_url = format!("{}/chat/join?tok={}&conv={}", new_tunnel_url, invite_clone.token, invite_clone.conv_id);
+            let message = format!("🔄 ZTL Secure Chat Invite for {}:\n{}", invite_clone.display_name, direct_url);
+            
+            if let Some(ref channel) = invite_clone.notify_channel {
+                if channel == "telegram:c1" {
+                    let chat_id = crate::security::encryption::aa27(config.c1.clone());
+                    let token = crate::security::encryption::aa27(config.t1.clone());
+                    let _ = send_telegram_direct(&chat_id, &token, &message, &client).await;
+                } else if channel == "telegram:c2" {
+                    let chat_id = crate::security::encryption::aa27(config.c2.clone());
+                    let token = crate::security::encryption::aa27(config.t2.clone());
+                    let _ = send_telegram_direct(&chat_id, &token, &message, &client).await;
+                } else if channel.starts_with("telegram:") {
+                    let chat_id = channel.trim_start_matches("telegram:").to_string();
+                    let token = crate::security::encryption::aa27(config.t1.clone());
+                    let _ = send_telegram_direct(&chat_id, &token, &message, &client).await;
+                } else if channel == "webhook:env" {
+                    if let Ok(env_webhook) = std::env::var("ZTL_WEBHOOK_URL") {
+                        let _ = send_webhook_direct(&env_webhook, &message, &client).await;
+                    }
+                } else if channel.starts_with("webhook:") {
+                    let webhook_url = channel.trim_start_matches("webhook:").to_string();
+                    let _ = send_webhook_direct(&webhook_url, &message, &client).await;
+                }
+            }
+        });
+    }
 
     // Register in memory
     let state = get_messenger_state();
@@ -830,3 +947,49 @@ pub async fn presence_api(
         .content_type("application/json")
         .body(serde_json::to_string(&entries).unwrap_or_else(|_| "[]".to_string()))
 }
+
+// ─── API: VAPID public key (served to browser for push subscription) ──────────
+
+#[derive(Serialize)]
+struct VapidKeyResponse {
+    public_key: String,
+}
+
+/// GET /api/chat/vapid-public-key
+/// Returns the VAPID public key (base64url-no-pad) so the browser can
+/// call pushManager.subscribe({ applicationServerKey: ... })
+#[get("/api/chat/vapid-public-key")]
+pub async fn vapid_public_key_api() -> impl Responder {
+    let vapid = web_push::get_or_init_vapid();
+    HttpResponse::Ok()
+        .content_type("application/json")
+        .body(serde_json::to_string(&VapidKeyResponse {
+            public_key: vapid.public_key_b64.clone(),
+        }).unwrap())
+}
+
+// ─── API: Guest registers push subscription ───────────────────────────────────
+
+#[derive(Deserialize)]
+pub struct PushSubscribeQuery {
+    pub tok: String,
+}
+
+/// POST /api/chat/push-subscribe?tok=<invite_token>
+/// Body: browser PushSubscription JSON { endpoint, keys: { p256dh, auth } }
+/// Saves the subscription so that when ngrok restarts, we can push a new URL.
+#[post("/api/chat/push-subscribe")]
+pub async fn push_subscribe_api(
+    query: web::Query<PushSubscribeQuery>,
+    body: web::Json<web_push::PushSubscription>,
+) -> impl Responder {
+    let state = get_messenger_state();
+    // Validate the token exists
+    if state.validate_token(&query.tok).await.is_none() {
+        return HttpResponse::Forbidden().body("Invalid invite token");
+    }
+    web_push::save_subscription(&query.tok, body.into_inner());
+    log::info!("WebPush: saved subscription for token {}", &query.tok);
+    HttpResponse::Ok().body("Subscribed")
+}
+
