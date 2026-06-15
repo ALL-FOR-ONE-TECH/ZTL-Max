@@ -1,4 +1,4 @@
-use actix_web::{get, post, web, HttpRequest, HttpResponse, Responder};
+use actix_web::{get, post, put, delete, web, HttpRequest, HttpResponse, Responder};
 use askama::Template;
 use rand::Rng;
 use sanitize_filename;
@@ -239,11 +239,13 @@ pub async fn republish_all_invite_tokens(new_tunnel_url: &str) {
     let config = crate::core::config::Config::new();
     let vapid = web_push::get_or_init_vapid();
 
+    // PERF-1 FIX: spawn all Web Push sends concurrently
+    let mut push_tasks = Vec::new();
+
     for invite in &store.invites {
         let direct_url = format!("{}/chat/join?tok={}&conv={}", new_tunnel_url, invite.token, invite.conv_id);
-        let message = format!("🔗 New ZTL link for {}. Tap to reconnect.", invite.display_name);
 
-        // ── Web Push (primary — works with no 3rd party account) ──
+        // ── Web Push (concurrent) ──
         let push_subs = web_push::get_subscriptions(&invite.token);
         for sub in push_subs {
             let payload = serde_json::json!({
@@ -253,9 +255,20 @@ pub async fn republish_all_invite_tokens(new_tunnel_url: &str) {
                 "conv_id": invite.conv_id.clone(),
                 "tok": invite.token.clone(),
             }).to_string();
-            if let Err(e) = web_push::send_web_push(&sub, &payload, vapid).await {
-                log::warn!("WebPush failed for {}: {}", &invite.token, e);
-            }
+            let token_clone = invite.token.clone();
+            let endpoint_clone = sub.endpoint.clone();
+            push_tasks.push(tokio::spawn(async move {
+                let result = web_push::send_web_push(&sub, &payload, vapid).await;
+                // BUG-2 FIX: auto-remove expired subscriptions
+                if let Err(ref e) = result {
+                    if e.to_string() == "EXPIRED" {
+                        web_push::remove_subscription(&token_clone, &endpoint_clone);
+                    } else {
+                        log::warn!("WebPush failed for {}: {}", &token_clone, e);
+                    }
+                }
+                result
+            }));
         }
 
         // ── Legacy channels (telegram / webhook if configured) ──
@@ -283,6 +296,12 @@ pub async fn republish_all_invite_tokens(new_tunnel_url: &str) {
             }
         }
     }
+
+    // Wait for all push tasks to finish
+    for task in push_tasks {
+        let _ = task.await;
+    }
+    log::info!("republish_all_invite_tokens: all {} pushes completed", store.invites.len());
 }
 
 async fn send_telegram_direct(chat_id: &str, token: &str, text: &str, client: &reqwest::Client) -> Result<(), anyhow::Error> {
@@ -991,5 +1010,103 @@ pub async fn push_subscribe_api(
     web_push::save_subscription(&query.tok, body.into_inner());
     log::info!("WebPush: saved subscription for token {}", &query.tok);
     HttpResponse::Ok().body("Subscribed")
+}
+
+// ─── API: Rename conversation (host only) ────────────────────────────────────
+
+#[derive(Deserialize)]
+pub struct RenameConvRequest {
+    pub conv_id: String,
+    pub new_title: String,
+}
+
+/// PUT /api/chat/rename
+/// Host only — updates the conversation display title in participants.json
+#[put("/api/chat/rename")]
+pub async fn rename_conv_api(
+    req: HttpRequest,
+    body: web::Json<RenameConvRequest>,
+) -> impl Responder {
+    if !is_authenticated(&req) {
+        return HttpResponse::Unauthorized().body("Unauthorized");
+    }
+    let title = body.new_title.trim().to_string();
+    if title.is_empty() || title.len() > 80 {
+        return HttpResponse::BadRequest().body("Title must be 1-80 characters");
+    }
+    let mut store = load_store();
+    let found = store.conversations.iter_mut().find(|c| c.id == body.conv_id);
+    match found {
+        Some(conv) => {
+            conv.title = title.clone();
+            save_store(&store);
+            log::info!("Conversation {} renamed to '{}'", body.conv_id, title);
+            HttpResponse::Ok().body("Renamed")
+        }
+        None => HttpResponse::NotFound().body("Conversation not found"),
+    }
+}
+
+// ─── API: Revoke (delete) an existing invite ─────────────────────────────────
+
+#[derive(Deserialize)]
+pub struct RevokeInviteRequest {
+    pub token: String,
+}
+
+/// DELETE /api/chat/invite
+/// Host only — removes an invite token (so a new one can be generated)
+#[delete("/api/chat/invite")]
+pub async fn revoke_invite_api(
+    req: HttpRequest,
+    body: web::Json<RevokeInviteRequest>,
+) -> impl Responder {
+    if !is_authenticated(&req) {
+        return HttpResponse::Unauthorized().body("Unauthorized");
+    }
+    let mut store = load_store();
+    let before = store.invites.len();
+    store.invites.retain(|i| i.token != body.token);
+    if store.invites.len() < before {
+        save_store(&store);
+        // Also remove from in-memory state
+        let state = get_messenger_state();
+        state.participant_tokens.write().await.remove(&body.token);
+        log::info!("Revoked invite token {}", &body.token);
+        HttpResponse::Ok().body("Revoked")
+    } else {
+        HttpResponse::NotFound().body("Token not found")
+    }
+}
+
+// ─── API: Unlock (reset) a locked invite token (host only) ───────────────────
+
+#[derive(Deserialize)]
+pub struct UnlockInviteRequest {
+    pub token: String,
+}
+
+/// POST /api/chat/unlock-invite
+/// Host only — unlocks a token so the guest can rejoin with a fresh link
+#[post("/api/chat/unlock-invite")]
+pub async fn unlock_invite_api(
+    req: HttpRequest,
+    body: web::Json<UnlockInviteRequest>,
+) -> impl Responder {
+    if !is_authenticated(&req) {
+        return HttpResponse::Unauthorized().body("Unauthorized");
+    }
+    let mut store = load_store();
+    let found = store.invites.iter_mut().find(|i| i.token == body.token);
+    match found {
+        Some(invite) => {
+            invite.locked = false;
+            invite.locked_identity = None;
+            save_store(&store);
+            log::info!("Unlocked invite token {}", &body.token);
+            HttpResponse::Ok().body("Unlocked")
+        }
+        None => HttpResponse::NotFound().body("Token not found"),
+    }
 }
 

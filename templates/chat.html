@@ -1,15 +1,18 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
     <title>Z Stealth Messenger — Secure Chat Viewer & Builder</title>
-    
+
     <!-- Fonts -->
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <link
+        href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600&display=swap"
+        rel="stylesheet">
     <!-- FontAwesome -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    
+
     <style>
         :root {
             --bg-base: #060713;
@@ -41,7 +44,7 @@
             display: flex;
             flex-direction: column;
             overflow-x: hidden;
-            background-image: 
+            background-image:
                 radial-gradient(at 0% 0%, rgba(124, 58, 237, 0.08) 0px, transparent 50%),
                 radial-gradient(at 100% 100%, rgba(6, 182, 212, 0.08) 0px, transparent 50%),
                 radial-gradient(at 50% 50%, rgba(13, 14, 33, 0.95) 0px, var(--bg-base) 100%);
@@ -376,11 +379,13 @@
         .config-sidebar::-webkit-scrollbar {
             width: 6px;
         }
+
         .messages-container::-webkit-scrollbar-thumb,
         .config-sidebar::-webkit-scrollbar-thumb {
             background: rgba(255, 255, 255, 0.1);
             border-radius: 3px;
         }
+
         .messages-container::-webkit-scrollbar-thumb:hover,
         .config-sidebar::-webkit-scrollbar-thumb:hover {
             background: rgba(255, 255, 255, 0.2);
@@ -415,7 +420,7 @@
             color: #fff;
             flex-shrink: 0;
             font-family: 'Outfit', sans-serif;
-            text-shadow: 0 2px 4px rgba(0,0,0,0.3);
+            text-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
             box-shadow: 0 0 10px var(--avatar-glow, rgba(124, 58, 237, 0.3));
             border: 1.5px solid rgba(255, 255, 255, 0.15);
         }
@@ -539,16 +544,25 @@
         .waveform-mock.playing .waveform-bar:nth-child(2n) {
             animation-delay: 0.15s;
         }
+
         .waveform-mock.playing .waveform-bar:nth-child(3n) {
             animation-delay: 0.3s;
         }
+
         .waveform-mock.playing .waveform-bar:nth-child(4n) {
             animation-delay: 0.45s;
         }
 
         @keyframes bounceWave {
-            0%, 100% { height: 30%; }
-            50% { height: 90%; }
+
+            0%,
+            100% {
+                height: 30%;
+            }
+
+            50% {
+                height: 90%;
+            }
         }
 
         .audio-time {
@@ -630,8 +644,15 @@
         }
 
         @keyframes modalScale {
-            from { transform: scale(0.9); opacity: 0; }
-            to { transform: scale(1); opacity: 1; }
+            from {
+                transform: scale(0.9);
+                opacity: 0;
+            }
+
+            to {
+                transform: scale(1);
+                opacity: 1;
+            }
         }
 
         .modal-card i.lock-icon {
@@ -676,7 +697,7 @@
             max-width: 100%;
             max-height: 90vh;
             border-radius: 0.5rem;
-            box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
         }
 
         .lightbox-close {
@@ -702,7 +723,7 @@
             background: rgba(16, 185, 129, 0.9);
             color: white;
             border-radius: 0.4rem;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
             z-index: 2000;
             font-size: 0.9rem;
             display: flex;
@@ -721,9 +742,161 @@
         .toast.error {
             background: rgba(239, 68, 68, 0.9);
         }
+
+        /* ── Push Notification Prompt Bar ─────────────────────────────── */
+        #push-prompt-bar {
+            display: none;
+            align-items: center;
+            gap: 0.75rem;
+            padding: 0.65rem 1.25rem;
+            background: linear-gradient(90deg, rgba(124, 58, 237, 0.18) 0%, rgba(6, 182, 212, 0.12) 100%);
+            border-bottom: 1px solid rgba(124, 58, 237, 0.28);
+            font-size: 0.88rem;
+            color: var(--text-secondary);
+            flex-wrap: wrap;
+            animation: slideDown 0.4s ease;
+        }
+
+        @keyframes slideDown {
+            from {
+                transform: translateY(-100%);
+                opacity: 0;
+            }
+
+            to {
+                transform: translateY(0);
+                opacity: 1;
+            }
+        }
+
+        #push-prompt-bar.visible {
+            display: flex;
+        }
+
+        #push-prompt-bar i {
+            color: var(--accent-cyan);
+            font-size: 1rem;
+            flex-shrink: 0;
+        }
+
+        #push-prompt-bar span {
+            flex: 1;
+            min-width: 0;
+        }
+
+        #push-enable-btn {
+            padding: 0.38rem 0.95rem;
+            border-radius: 0.4rem;
+            border: 1px solid rgba(124, 58, 237, 0.5);
+            background: rgba(124, 58, 237, 0.22);
+            color: #c4b5fd;
+            font-size: 0.83rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+
+        #push-enable-btn:hover {
+            background: rgba(124, 58, 237, 0.4);
+            border-color: rgba(124, 58, 237, 0.8);
+            color: #fff;
+        }
+
+        #push-dismiss-btn {
+            background: none;
+            border: none;
+            color: var(--text-secondary);
+            cursor: pointer;
+            font-size: 1rem;
+            padding: 0.2rem;
+            opacity: 0.6;
+            flex-shrink: 0;
+            transition: opacity 0.2s;
+        }
+
+        #push-dismiss-btn:hover {
+            opacity: 1;
+        }
+
+        /* Denied-state help bar */
+        #push-denied-bar {
+            display: none;
+            align-items: center;
+            gap: 0.6rem;
+            padding: 0.55rem 1.25rem;
+            background: rgba(239, 68, 68, 0.12);
+            border-bottom: 1px solid rgba(239, 68, 68, 0.28);
+            font-size: 0.82rem;
+            color: #fca5a5;
+        }
+
+        #push-denied-bar.visible {
+            display: flex;
+        }
+
+        #push-denied-bar i {
+            flex-shrink: 0;
+        }
+
+        #push-denied-bar a {
+            color: #f87171;
+            text-underline-offset: 3px;
+        }
+
+        /* ── Mobile improvements ── */
+        @media (max-width: 768px) {
+            header { padding: 0.6rem 1rem; }
+            header h1 { font-size: 0.95rem; }
+            .logo-badge { display: none; }
+
+            /* Use dynamic viewport height so keyboard doesn't cover input */
+            body { min-height: 100dvh; }
+
+            .chat-display-panel { height: 100dvh !important; }
+
+            .messages-container {
+                padding: 0.75rem !important;
+            }
+
+            /* Input bar — always above keyboard */
+            #viewerInputBar {
+                margin: 0 0.5rem 0.5rem !important;
+                position: sticky;
+                bottom: 0;
+            }
+
+            #viewerInputBar textarea {
+                font-size: 16px !important; /* prevents iOS auto-zoom */
+            }
+
+            /* Bigger tap targets for message actions */
+            .message-bubble { max-width: 92% !important; }
+
+            /* Header call button responsive */
+            #startCallBtn span { display: none; }
+        }
     </style>
 </head>
+
 <body>
+
+    <!-- Push Notification Prompt Bar (only shown on /chat/join for guests) -->
+    <div id="push-prompt-bar" role="banner" aria-live="polite">
+        <i class="fa-solid fa-bell"></i>
+        <span>Enable browser alerts so you automatically get the new link if this server restarts.</span>
+        <button id="push-enable-btn" type="button"><i class="fa-solid fa-bell-slash" style="margin-right:4px"></i>Enable
+            Alerts</button>
+        <button id="push-dismiss-btn" type="button" title="Dismiss"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <!-- Shown if notifications are already denied in browser settings -->
+    <div id="push-denied-bar" role="alert">
+        <i class="fa-solid fa-triangle-exclamation"></i>
+        <span>Notifications are <strong>blocked</strong> for this site in Chrome. To enable:
+            click the 🔒 lock icon in the address bar → <em>Site settings</em> → set Notifications to <em>Allow</em>,
+            then reload.</span>
+    </div>
 
     <header>
         <div class="logo-section">
@@ -745,10 +918,12 @@
         <div class="modal-card">
             <i class="fa-solid fa-lock lock-icon"></i>
             <h2>Encrypted Chat Container</h2>
-            <p id="passwordPromptText">This chat is protected with AES-256-GCM container-level encryption. Derive key to decrypt payloads in-browser.</p>
+            <p id="passwordPromptText">This chat is protected with AES-256-GCM container-level encryption. Derive key to
+                decrypt payloads in-browser.</p>
             <div class="form-group" style="text-align: left;">
                 <label for="modalPasswordInput">Container Password</label>
-                <input type="password" id="modalPasswordInput" class="form-input" placeholder="Enter password to decrypt..." autocomplete="current-password">
+                <input type="password" id="modalPasswordInput" class="form-input"
+                    placeholder="Enter password to decrypt..." autocomplete="current-password">
             </div>
             <button type="button" class="btn btn-primary" id="decryptSubmitBtn">
                 <i class="fa-solid fa-key"></i> Decrypt & Open Chat
@@ -759,20 +934,24 @@
     <!-- Invite Link Modal -->
     <div class="modal-overlay" id="inviteModal" style="display: none;">
         <div class="modal-card" style="max-width: 480px;">
-            <i class="fa-solid fa-paper-plane" style="font-size: 2.5rem; color: var(--accent-cyan); margin-bottom: 1rem; text-shadow: 0 0 10px rgba(6,182,212,0.4);"></i>
+            <i class="fa-solid fa-paper-plane"
+                style="font-size: 2.5rem; color: var(--accent-cyan); margin-bottom: 1rem; text-shadow: 0 0 10px rgba(6,182,212,0.4);"></i>
             <h2>1-on-1 Chat Invite</h2>
             <p style="font-size: 0.9rem; color: var(--text-secondary); margin-bottom: 1.5rem;">
                 This secure invitation gives the guest access <strong>only</strong> to this specific 1-on-1 chat file.
             </p>
             <div class="form-group" style="text-align: left;">
                 <label for="inviteLinkInput">Share Invite Link</label>
-                <input type="text" id="inviteLinkInput" class="form-input" readonly onclick="this.select()" style="font-family: monospace; font-size: 0.85rem; background: rgba(0,0,0,0.3);">
+                <input type="text" id="inviteLinkInput" class="form-input" readonly onclick="this.select()"
+                    style="font-family: monospace; font-size: 0.85rem; background: rgba(0,0,0,0.3);">
             </div>
             <div style="display: flex; gap: 0.75rem; margin-top: 1.5rem; width: 100%;">
-                <button type="button" class="btn btn-primary" id="copyInviteBtn" style="flex: 1; justify-content: center;">
+                <button type="button" class="btn btn-primary" id="copyInviteBtn"
+                    style="flex: 1; justify-content: center;">
                     <i class="fa-solid fa-copy"></i> Copy Link
                 </button>
-                <button type="button" class="btn btn-secondary" id="closeInviteBtn" style="flex: 1; justify-content: center;">
+                <button type="button" class="btn btn-secondary" id="closeInviteBtn"
+                    style="flex: 1; justify-content: center;">
                     Close
                 </button>
             </div>
@@ -813,7 +992,7 @@
         let activeSender = "Operator";
         let mediaFiles = {}; // filename -> blob
         let pendingAttachment = null; // { name, type, data: ArrayBuffer }
-        
+
         let is1to1Mode = true; // default 1-on-1 mode
         let activeBuilderTab = "1to1";
         let savedPasswordInMemory = "";
@@ -852,8 +1031,8 @@
         function startPolling() {
             if (!pollIntervalId && isViewerMode && savedPasswordInMemory && myConversationId) {
                 // BUG-3 FIX: poll /api/chat/check (size-based) instead of Last-Modified
-                pollIntervalId = setInterval(pollForUpdates, 3000);
-                console.log("Sync polling started (size-based)");
+            pollIntervalId = setInterval(pollForUpdates, 700);
+                console.log("Sync polling started (500ms size-based)");
             }
         }
 
@@ -885,7 +1064,7 @@
             const h = Math.abs(hash) % 360;
             return {
                 bg: `hsl(${h}, 70%, 45%)`,
-                glow: `rgba(${hslToRgb(h/360, 0.7, 0.45).join(',')}, 0.5)`
+                glow: `rgba(${hslToRgb(h / 360, 0.7, 0.45).join(',')}, 0.5)`
             };
         }
 
@@ -898,16 +1077,16 @@
                 const hue2rgb = (p, q, t) => {
                     if (t < 0) t += 1;
                     if (t > 1) t -= 1;
-                    if (t < 1/6) return p + (q - p) * 6 * t;
-                    if (t < 1/2) return q;
-                    if (t < 2/3) return p + (q - p) * (2/3 - t) * 6;
+                    if (t < 1 / 6) return p + (q - p) * 6 * t;
+                    if (t < 1 / 2) return q;
+                    if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
                     return p;
                 };
                 const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
                 const p = 2 * l - q;
-                r = hue2rgb(p, q, h + 1/3);
+                r = hue2rgb(p, q, h + 1 / 3);
                 g = hue2rgb(p, q, h);
-                b = hue2rgb(p, q, h - 1/3);
+                b = hue2rgb(p, q, h - 1 / 3);
             }
             return [Math.round(r * 255), Math.round(g * 255), Math.round(b * 255)];
         }
@@ -934,7 +1113,7 @@
         async function deriveKey(password, salt) {
             const encoder = new TextEncoder();
             const passwordBytes = encoder.encode(password);
-            
+
             const baseKey = await window.crypto.subtle.importKey(
                 "raw",
                 passwordBytes,
@@ -942,7 +1121,7 @@
                 false,
                 ["deriveKey"]
             );
-            
+
             return await window.crypto.subtle.deriveKey(
                 {
                     name: "PBKDF2",
@@ -961,7 +1140,7 @@
             const salt = window.crypto.getRandomValues(new Uint8Array(SALT_LEN));
             const nonce = window.crypto.getRandomValues(new Uint8Array(NONCE_LEN));
             const derivedKey = await deriveKey(password, salt);
-            
+
             const encryptedBytes = await window.crypto.subtle.encrypt(
                 {
                     name: "AES-GCM",
@@ -976,38 +1155,38 @@
             const magicBytes = new TextEncoder().encode(MAGIC);
             const totalLen = magicBytes.length + salt.length + nonce.length + encryptedBytes.byteLength;
             const container = new Uint8Array(totalLen);
-            
+
             container.set(magicBytes, 0);
             container.set(salt, magicBytes.length);
             container.set(nonce, magicBytes.length + salt.length);
             container.set(new Uint8Array(encryptedBytes), magicBytes.length + salt.length + nonce.length);
-            
+
             return container.buffer;
         }
 
         async function decryptContainer(containerBuffer, password) {
             const magicBytes = new TextEncoder().encode(MAGIC);
             const headerMinLen = magicBytes.length + SALT_LEN + NONCE_LEN;
-            
+
             if (containerBuffer.byteLength < headerMinLen) {
                 throw new Error("Invalid container format: file too small.");
             }
-            
+
             const containerBytes = new Uint8Array(containerBuffer);
-            
+
             // Verify magic header
             for (let i = 0; i < magicBytes.length; i++) {
                 if (containerBytes[i] !== magicBytes[i]) {
                     throw new Error("Invalid container format: magic header mismatch.");
                 }
             }
-            
+
             const salt = containerBytes.slice(magicBytes.length, magicBytes.length + SALT_LEN);
             const nonce = containerBytes.slice(magicBytes.length + SALT_LEN, headerMinLen);
             const ciphertext = containerBytes.slice(headerMinLen);
-            
+
             const derivedKey = await deriveKey(password, salt);
-            
+
             return await window.crypto.subtle.decrypt(
                 {
                     name: "AES-GCM",
@@ -1035,13 +1214,13 @@
             if (!shareToken && window.location.pathname.startsWith('/s/')) {
                 shareToken = window.location.pathname.split('/')[2];
             }
-            
+
             if (!shareToken) return;
-            
+
             try {
                 const hashed = await sha256(shareToken);
                 const kvUrl = `https://kvdb.io/ztlsync_9a8f2c/${hashed}`;
-                
+
                 const res = await fetch(kvUrl);
                 if (res.ok) {
                     const newTunnelUrl = (await res.text()).trim();
@@ -1065,7 +1244,7 @@
             const shareToken = urlParams.get('share_token');
             const convId = urlParams.get('conv');
             const participantToken = urlParams.get('tok');  // guest invite token
-            
+
             // Also check for shared file links loaded directly
             const isSharedFilePage = window.location.pathname.startsWith('/s/');
             const isJoinPage = window.location.pathname === '/chat/join';
@@ -1130,7 +1309,7 @@
         function initBuilderMode() {
             const container = document.getElementById('mainContainer');
             container.className = "container builder-mode";
-            
+
             container.innerHTML = `
                 <!-- Left Sidebar Configuration Panel -->
                 <div class="glass-panel config-sidebar">
@@ -1203,7 +1382,7 @@
             const btn1to1 = document.getElementById('modeBuilder1to1Btn');
             const btnGroup = document.getElementById('modeBuilderGroupBtn');
             const btnResolve = document.getElementById('modeBuilderResolveBtn');
-            
+
             btn1to1.addEventListener('click', () => {
                 activeBuilderTab = "1to1";
                 is1to1Mode = true;
@@ -1387,7 +1566,7 @@
         function renderSenderChips() {
             const listContainer = document.getElementById('sendersListContainer');
             if (listContainer) listContainer.innerHTML = '';
-            
+
             const selectorList = document.getElementById('senderSelectorList');
             if (selectorList) selectorList.innerHTML = '';
 
@@ -1398,7 +1577,7 @@
                     chip.className = 'sender-chip';
                     const color = getSenderColor(sender);
                     chip.style.setProperty('--avatar-glow', color.glow);
-                    
+
                     chip.innerHTML = `
                         <span style="width: 8px; height: 8px; border-radius: 50%; background: ${color.bg}; display:inline-block;"></span>
                         <span>${sender}</span>
@@ -1414,7 +1593,7 @@
                     selChip.style.cursor = 'pointer';
                     const selColor = getSenderColor(sender);
                     selChip.style.setProperty('--avatar-glow', selColor.glow);
-                    
+
                     selChip.innerHTML = `
                         <span style="width: 6px; height: 6px; border-radius: 50%; background: ${selColor.bg}; display:inline-block;"></span>
                         <span>${sender}</span>
@@ -1459,16 +1638,16 @@
             if (!file) return;
 
             const reader = new FileReader();
-            reader.onload = function(evt) {
+            reader.onload = function (evt) {
                 pendingAttachment = {
                     name: `media/${Date.now()}_${file.name}`,
                     type: file.type.startsWith('image/') ? 'image' : 'audio',
                     data: evt.target.result // ArrayBuffer
                 };
-                
+
                 const previewArea = document.getElementById('builderAttachmentArea');
                 previewArea.style.display = 'block';
-                
+
                 if (pendingAttachment.type === 'image') {
                     const blob = new Blob([pendingAttachment.data], { type: file.type });
                     const blobUrl = URL.createObjectURL(blob);
@@ -1492,7 +1671,7 @@
             reader.readAsArrayBuffer(file);
         }
 
-        window.clearAttachment = function() {
+        window.clearAttachment = function () {
             pendingAttachment = null;
             document.getElementById('builderAttachmentArea').style.display = 'none';
             document.getElementById('mediaFileInput').value = '';
@@ -1501,7 +1680,7 @@
         function addMessage() {
             const msgInput = document.getElementById('builderMsgText');
             const content = msgInput.value.trim();
-            
+
             if (!content && !pendingAttachment) {
                 return;
             }
@@ -1525,7 +1704,7 @@
 
             messages.push(message);
             msgInput.value = '';
-            
+
             renderMessagesStream();
             updateChatMetaText();
         }
@@ -1556,10 +1735,10 @@
                 const row = document.createElement('div');
                 const isOutgoing = msg.sender === senders[0];
                 row.className = `message-row ${isOutgoing ? 'outgoing' : 'incoming'}`;
-                
+
                 const initials = msg.sender.substring(0, 2).toUpperCase();
                 const color = getSenderColor(msg.sender);
-                
+
                 let mediaHtml = '';
                 if (msg.type === 'image') {
                     const blob = mediaFiles[msg.content];
@@ -1575,7 +1754,7 @@
                     mediaHtml = renderAudioPlayerHtml(msg.id, url);
                 }
 
-                const contentHtml = msg.type === 'text' 
+                const contentHtml = msg.type === 'text'
                     ? `<div class="message-content">${escapeHtml(msg.content)}</div>`
                     : (msg.caption ? `<div class="message-content">${escapeHtml(msg.caption)}</div>` : '');
 
@@ -1585,10 +1764,10 @@
                         <div class="message-sender">${msg.sender}</div>
                         ${mediaHtml}
                         ${contentHtml}
-                        <div class="message-timestamp">${new Date(msg.timestamp).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</div>
+                        <div class="message-timestamp">${new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
                     </div>
                 `;
-                
+
                 container.appendChild(row);
                 if (msg.type === 'audio') {
                     initAudioPlayerEvents(msg.id);
@@ -1708,7 +1887,7 @@
             try {
                 showToast("Compiling chat container...");
                 const zip = new JSZip();
-                
+
                 const manifest = {
                     created: chatCreated,
                     title: chatTitle,
@@ -1730,15 +1909,15 @@
                     mediaFolder.file(filename, mediaFiles[path]);
                 }
 
-                const zipArrayBuffer = await zip.generateAsync({type: "arraybuffer"});
+                const zipArrayBuffer = await zip.generateAsync({ type: "arraybuffer" });
                 showToast("Applying AES-256-GCM encryption...");
-                
+
                 const encryptedContainer = await encryptContainer(zipArrayBuffer, password);
 
                 const blob = new Blob([encryptedContainer], { type: "application/octet-stream" });
                 const link = document.createElement('a');
                 link.href = URL.createObjectURL(blob);
-                
+
                 const safeTitle = chatTitle.toLowerCase().replace(/[^a-z0-9]/g, '_');
                 link.download = `${safeTitle || 'stealth_chat'}.chat`;
                 document.body.appendChild(link);
@@ -1783,7 +1962,7 @@
             try {
                 showToast("Compiling chat container...");
                 const zip = new JSZip();
-                
+
                 const manifest = {
                     created: chatCreated,
                     title: chatTitle,
@@ -1805,9 +1984,9 @@
                     mediaFolder.file(filename, mediaFiles[path]);
                 }
 
-                const zipArrayBuffer = await zip.generateAsync({type: "arraybuffer"});
+                const zipArrayBuffer = await zip.generateAsync({ type: "arraybuffer" });
                 showToast("Applying AES-256-GCM encryption...");
-                
+
                 const encryptedContainer = await encryptContainer(zipArrayBuffer, password);
 
                 showToast("Saving to ZTL chats folder...");
@@ -1822,10 +2001,10 @@
                 if (response.ok) {
                     const resJson = await response.json();
                     showToast(`Chat successfully saved to chats folder!`);
-                    
+
                     // Save password to session storage to bypass enter password prompt
                     sessionStorage.setItem('temp_chat_password', password);
-                    
+
                     // Redirect to the newly saved chat in viewer mode
                     window.location.href = `/chat/viewer?file=${encodeURIComponent(resJson.path)}`;
                 } else {
@@ -1869,7 +2048,7 @@
             try {
                 showToast("Compiling secure container...");
                 const zip = new JSZip();
-                
+
                 const manifest = {
                     created: chatCreated,
                     title: chatTitle,
@@ -1891,9 +2070,9 @@
                     mediaFolder.file(filename, mediaFiles[path]);
                 }
 
-                const zipArrayBuffer = await zip.generateAsync({type: "arraybuffer"});
+                const zipArrayBuffer = await zip.generateAsync({ type: "arraybuffer" });
                 showToast("Applying AES-256-GCM encryption...");
-                
+
                 const encryptedContainer = await encryptContainer(zipArrayBuffer, password);
 
                 showToast("Saving container to ZTL...");
@@ -1911,9 +2090,9 @@
                 }
 
                 const resJson = await response.json();
-                
+
                 showToast("Generating secure share link...");
-                
+
                 const shareResponse = await fetch('/admin/share', {
                     method: 'POST',
                     headers: {
@@ -1933,15 +2112,15 @@
                 }
 
                 const shareJson = await shareResponse.json();
-                
+
                 const inviteUrl = window.location.origin + shareJson.url_path;
-                
+
                 // Show invite modal
                 const inviteModal = document.getElementById('inviteModal');
                 const inviteLinkInput = document.getElementById('inviteLinkInput');
                 inviteLinkInput.value = inviteUrl;
                 inviteModal.style.display = 'flex';
-                
+
                 showToast("Secure invite link generated!");
             } catch (err) {
                 console.error(err);
@@ -1954,7 +2133,7 @@
         function initViewerMode() {
             const container = document.getElementById('mainContainer');
             container.className = "container viewer-mode";
-            
+
             container.innerHTML = `
                 <div class="chat-display-panel" style="width:100%;">
                     <div class="chat-display-header">
@@ -1964,6 +2143,9 @@
                         </div>
                         <div style="display: flex; gap: 0.5rem; align-items: center;">
                             <span class="logo-badge" id="viewerIdentityBadge" style="display:none; background: rgba(124, 58, 237, 0.15); border: 1px solid rgba(124, 58, 237, 0.3); color: #c084fc;"></span>
+                            <button id="startCallBtn" title="Start voice/video call" onclick="startCallFromChat()" style="display:none; padding:0.45rem 0.85rem; background:linear-gradient(135deg,#10b981,#059669); border:none; border-radius:6px; color:#fff; font-size:0.82rem; cursor:pointer; font-family:inherit; display:flex; align-items:center; gap:0.4rem;">
+                                <i class="fa-solid fa-phone"></i> Call
+                            </button>
                             <div class="chat-security-badge locked" id="viewerSecurityBadge">
                                 <i class="fa-solid fa-lock"></i> Encrypted
                             </div>
@@ -2049,7 +2231,7 @@
                     } catch (e) {
                         console.log("Could not auto-fetch host password:", e);
                     }
-                    
+
                     // Fallback to password prompt if auto-fetch fails
                     modal.style.display = 'flex';
                     promptText.textContent = "This chat is protected with AES-256-GCM container-level encryption. Derive key to decrypt payloads in-browser.";
@@ -2076,9 +2258,9 @@
             const attemptDecryption = async () => {
                 const inputValue = passInput.value.trim();
                 if (!inputValue) return;
-                
+
                 submitBtn.disabled = true;
-                
+
                 try {
                     let password;
                     if (myParticipantToken) {
@@ -2093,7 +2275,25 @@
                             })
                         });
                         if (!valRes.ok) {
-                            const errData = await valRes.json();
+                            const errData = await valRes.json().catch(() => ({}));
+                            // BUG-1 FIX: if already locked to this same identity, let them back in
+                            if (errData.locked_as && errData.locked_as === inputValue) {
+                                // Same person rejoining — fetch password directly
+                                const pwRes = await fetch(
+                                    `/api/chat/raw?conv=${encodeURIComponent(myConversationId)}`,
+                                    { headers: { 'X-Participant-Token': myParticipantToken } }
+                                );
+                                if (pwRes.ok) {
+                                    // Re-use the saved credentials from localStorage
+                                    const savedCreds = JSON.parse(localStorage.getItem(`ztl_chat_creds_${myConversationId}`) || '{}');
+                                    if (savedCreds.auto_password) {
+                                        password = savedCreds.auto_password;
+                                        myIdentity = inputValue;
+                                        // Skip the rest of validate flow, fall through
+                                        throw { isRejoin: true, password, myIdentity };
+                                    }
+                                }
+                            }
                             throw new Error(errData.message || "Failed to validate invite");
                         }
                         const valData = await valRes.json();
@@ -2104,7 +2304,7 @@
                     }
 
                     submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Deriving keys...';
-                    
+
                     let response;
                     if (myConversationId) {
                         const headers = {};
@@ -2119,29 +2319,29 @@
                             throw e;
                         });
                     }
-                    
+
                     if (!response.ok) {
                         throw new Error(`Failed to load secure container (HTTP ${response.status})`);
                     }
-                    
+
                     const containerBuffer = await response.arrayBuffer();
                     const decryptedZipBytes = await decryptContainer(containerBuffer, password);
                     const zip = await JSZip.loadAsync(decryptedZipBytes);
-                    
+
                     const manifestFile = zip.file("manifest.json");
                     if (!manifestFile) {
                         throw new Error("Invalid chat container structure: missing manifest.");
                     }
-                    
+
                     const manifestText = await manifestFile.async("string");
                     const manifest = JSON.parse(manifestText);
-                    
+
                     // Store decrypted state and password
                     chatTitle = manifest.title || "Operation Stealth Chat";
                     chatCreated = manifest.created || new Date().toISOString();
                     senders = manifest.senders || ["Operator", "Agent"];
                     messages = manifest.messages || [];
-                    
+
                     savedPasswordInMemory = password;
 
                     // Save guest credentials in localStorage for automatic reconnects
@@ -2174,7 +2374,7 @@
                     // Render Viewer Content
                     document.getElementById('viewerChatTitle').innerText = chatTitle;
                     document.getElementById('viewerChatMeta').innerText = `Created: ${new Date(chatCreated).toLocaleString()} | ${messages.length} Messages`;
-                    
+
                     const badge = document.getElementById('viewerSecurityBadge');
                     badge.className = "chat-security-badge";
                     badge.innerHTML = '<i class="fa-solid fa-lock-open"></i> Decrypted';
@@ -2228,10 +2428,25 @@
                     // Render messages
                     renderViewerMessages();
 
+                    // Show call button now that we're in an active chat
+                    const callBtn = document.getElementById('startCallBtn');
+                    if (callBtn) callBtn.style.display = 'flex';
+
                     // Start sync polling
                     startPolling();
 
                 } catch (err) {
+                    // BUG-1 FIX: handle same-identity rejoin
+                    if (err && err.isRejoin) {
+                        savedPasswordInMemory = err.password;
+                        myIdentity = err.myIdentity;
+                        modal.style.display = 'none';
+                        showToast('Rejoined chat!');
+                        renderViewerMessages();
+                        startPolling();
+                        submitBtn.disabled = false;
+                        return;
+                    }
                     console.error(err);
                     submitBtn.disabled = false;
                     modal.style.display = 'flex';
@@ -2266,16 +2481,16 @@
             if (!file) return;
 
             const reader = new FileReader();
-            reader.onload = function(evt) {
+            reader.onload = function (evt) {
                 pendingAttachment = {
                     name: `media/${Date.now()}_${file.name}`,
                     type: file.type.startsWith('image/') ? 'image' : 'audio',
                     data: evt.target.result // ArrayBuffer
                 };
-                
+
                 const previewArea = document.getElementById('viewerAttachmentArea');
                 previewArea.style.display = 'block';
-                
+
                 if (pendingAttachment.type === 'image') {
                     const blob = new Blob([pendingAttachment.data], { type: file.type });
                     const blobUrl = URL.createObjectURL(blob);
@@ -2299,7 +2514,7 @@
             reader.readAsArrayBuffer(file);
         }
 
-        window.clearViewerAttachment = function() {
+        window.clearViewerAttachment = function () {
             pendingAttachment = null;
             document.getElementById('viewerAttachmentArea').style.display = 'none';
             document.getElementById('viewerMediaFileInput').value = '';
@@ -2374,7 +2589,7 @@
 
                 const initials = msg.sender.substring(0, 2).toUpperCase();
                 const color = getSenderColor(msg.sender);
-                
+
                 let mediaHtml = '';
                 if (msg.type === 'image') {
                     const blob = mediaFiles[msg.content];
@@ -2390,7 +2605,7 @@
                     mediaHtml = renderAudioPlayerHtml(msg.id, url);
                 }
 
-                const contentHtml = msg.type === 'text' 
+                const contentHtml = msg.type === 'text'
                     ? `<div class="message-content">${escapeHtml(msg.content)}</div>`
                     : (msg.caption ? `<div class="message-content">${escapeHtml(msg.caption)}</div>` : '');
 
@@ -2400,10 +2615,10 @@
                         <div class="message-sender">${msg.sender}</div>
                         ${mediaHtml}
                         ${contentHtml}
-                        <div class="message-timestamp">${new Date(msg.timestamp).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</div>
+                        <div class="message-timestamp">${new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
                     </div>
                 `;
-                
+
                 container.appendChild(row);
                 if (msg.type === 'audio') {
                     initAudioPlayerEvents(msg.id);
@@ -2685,7 +2900,7 @@
                             // Reset for next try
                             _reconnectBannerShown = false;
                         }
-                    } catch(_) {
+                    } catch (_) {
                         _reconnectBannerShown = false;
                     }
                 }
@@ -2735,11 +2950,22 @@
                 if (postRes.ok) {
                     console.log('ZTL WebPush: subscription saved to server ✅');
                     showToast('🔔 Auto-reconnect enabled — Chrome will alert you if the link changes');
+                    // Update enable button to show active state
+                    const btn = document.getElementById('push-enable-btn');
+                    if (btn) {
+                        btn.innerHTML = '<i class="fa-solid fa-bell" style="margin-right:4px"></i>Alerts Active ✓';
+                        btn.style.background = 'rgba(16,185,129,0.2)';
+                        btn.style.borderColor = 'rgba(16,185,129,0.5)';
+                        btn.style.color = '#6ee7b7';
+                        btn.disabled = true;
+                    }
                 } else {
                     console.warn('WebPush: server rejected subscription', await postRes.text());
+                    showToast('⚠️ Could not save push subscription — try again');
                 }
             } catch (err) {
                 console.warn('WebPush setup failed (non-fatal):', err);
+                showToast('⚠️ Push setup failed: ' + err.message);
             }
         }
 
@@ -2760,7 +2986,7 @@
                     showToast('🔄 ZTL reconnected — redirecting...');
                     if (d.conv_id && d.tok) {
                         const storedCreds = (() => {
-                            try { return JSON.parse(localStorage.getItem(`ztl_chat_creds_${d.conv_id}`) || 'null'); } catch(_){return null;}
+                            try { return JSON.parse(localStorage.getItem(`ztl_chat_creds_${d.conv_id}`) || 'null'); } catch (_) { return null; }
                         })();
                         if (storedCreds) {
                             storedCreds.token = d.tok;
@@ -2803,22 +3029,61 @@
                         getReq.onerror = () => resolve();
                     };
                 });
-            } catch(e) {
+            } catch (e) {
                 console.warn('ZTL pending redirect check failed:', e);
             }
         }
 
-        // ─── Push registration: fires when DOM ready OR already loaded ───────────
+        // ─── Push prompt bar: shown on /chat/join so user grants permission via click ──
+        // Chrome BLOCKS Notification.requestPermission() if called automatically on page
+        // load (no user gesture). We show a banner instead and call it only on click.
         function tryRegisterPush() {
             const urlParams = new URLSearchParams(window.location.search);
             const guestTok = urlParams.get('tok');
-            if (guestTok && window.location.pathname === '/chat/join') {
-                // Delay 3s to let the join/decrypt flow complete first
-                setTimeout(() => registerPushAndSubscribe(guestTok), 3000);
+            if (!guestTok || window.location.pathname !== '/chat/join') return;
+            if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
+
+            const currentPerm = Notification.permission;
+            if (currentPerm === 'granted') {
+                // Already allowed — silently subscribe without showing the bar
+                setTimeout(() => registerPushAndSubscribe(guestTok), 2000);
+                return;
+            }
+            if (currentPerm === 'denied') {
+                // Already blocked — show help bar with how to unblock
+                document.getElementById('push-denied-bar').classList.add('visible');
+                return;
+            }
+
+            // Permission is 'default' — show the prompt bar after chat loads
+            setTimeout(() => {
+                const bar = document.getElementById('push-prompt-bar');
+                if (bar) bar.classList.add('visible');
+            }, 2500);
+
+            // Enable button: REAL user gesture → Chrome allows the permission dialog
+            const enableBtn = document.getElementById('push-enable-btn');
+            if (enableBtn) {
+                enableBtn.addEventListener('click', async () => {
+                    document.getElementById('push-prompt-bar').classList.remove('visible');
+                    await registerPushAndSubscribe(guestTok);
+                    // If they clicked Deny in the dialog, show the help bar
+                    if (Notification.permission === 'denied') {
+                        document.getElementById('push-denied-bar').classList.add('visible');
+                    }
+                });
+            }
+
+            // Dismiss button: hides bar, user opts out silently
+            const dismissBtn = document.getElementById('push-dismiss-btn');
+            if (dismissBtn) {
+                dismissBtn.addEventListener('click', () => {
+                    document.getElementById('push-prompt-bar').classList.remove('visible');
+                });
             }
         }
 
-        // FIX: Guard against DOMContentLoaded having already fired before this script ran
+        // Guard against DOMContentLoaded having already fired before this script ran
         if (document.readyState === 'loading') {
             document.addEventListener('DOMContentLoaded', async () => {
                 await checkPendingRedirect();
@@ -2832,6 +3097,46 @@
             })();
         }
 
+        // ── Start a 1v1 Call from inside the chat ─────────────────────────────
+        async function startCallFromChat() {
+            try {
+                // Create a call room on the server
+                const res = await fetch('/api/call/create', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        is_private: true,
+                        password: savedPasswordInMemory ? savedPasswordInMemory.substring(0, 8) : null
+                    })
+                });
+                if (!res.ok) throw new Error(await res.text());
+                const data = await res.json();
+                const callUrl = `${window.location.origin}/call/${data.room_id}`;
+
+                // Show a toast with the link so the guest can also join
+                showToast('📞 Call started — share the link with your contact!');
+
+                // Open call in new tab for this user
+                const newTab = window.open(callUrl, '_blank');
+
+                // Also put the call link in a visible area
+                const inputBar = document.getElementById('viewerInputBar');
+                if (inputBar) {
+                    const callNotice = document.createElement('div');
+                    callNotice.style.cssText = 'background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.3);border-radius:8px;padding:0.75rem 1rem;margin-bottom:0.75rem;font-size:0.85rem;display:flex;align-items:center;gap:0.75rem;';
+                    callNotice.innerHTML = `
+                        <i class="fa-solid fa-phone" style="color:#10b981;"></i>
+                        <span style="flex:1;">Call started: <a href="${callUrl}" target="_blank" style="color:#34d399;">${callUrl}</a></span>
+                        <button onclick="this.parentElement.remove()" style="background:none;border:none;color:#94a3b8;cursor:pointer;font-size:1rem;">&times;</button>
+                    `;
+                    inputBar.prepend(callNotice);
+                }
+            } catch (e) {
+                showToast('Failed to start call: ' + e.message, true);
+            }
+        }
+
     </script>
 </body>
+
 </html>

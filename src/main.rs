@@ -470,6 +470,9 @@ function storeRedirect(tok, conv_id, url) {
             .service(messager::get_auto_password_api)
             .service(messager::vapid_public_key_api)
             .service(messager::push_subscribe_api)
+            .service(messager::rename_conv_api)
+            .service(messager::revoke_invite_api)
+            .service(messager::unlock_invite_api)
             // Service Worker script — must be at root scope for push to work
             .service(
                 web::resource("/sw.js")

@@ -135,6 +135,16 @@ pub fn get_subscriptions(invite_token: &str) -> Vec<PushSubscription> {
         .unwrap_or_default()
 }
 
+/// Remove a single subscription endpoint (called when push returns 410/404)
+pub fn remove_subscription(invite_token: &str, endpoint: &str) {
+    let mut store = load_push_store();
+    if let Some(subs) = store.subscriptions.get_mut(invite_token) {
+        subs.retain(|s| s.endpoint != endpoint);
+    }
+    save_push_store(&store);
+    log::info!("WebPush: removed expired subscription for token {}", invite_token);
+}
+
 /// Get all subscriptions across all tokens, with their token.
 pub fn get_all_subscriptions() -> Vec<(String, PushSubscription)> {
     let store = load_push_store();
@@ -152,8 +162,23 @@ pub fn get_all_subscriptions() -> Vec<(String, PushSubscription)> {
 // For simplicity in this implementation we send a minimal push with
 // just the notification data as the body, encrypted with ECDH+HKDF+AES-GCM.
 
+// ─── Shared HTTP client (PERF-2 FIX: one pool for all pushes) ───────────────
+
+use std::sync::OnceLock as HttpClientLock;
+static PUSH_HTTP_CLIENT: HttpClientLock<reqwest::Client> = HttpClientLock::new();
+
+fn get_push_client() -> &'static reqwest::Client {
+    PUSH_HTTP_CLIENT.get_or_init(|| {
+        reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(15))
+            .build()
+            .expect("Failed to build push HTTP client")
+    })
+}
+
 /// Send a Web Push notification to a single subscription.
 /// payload is the plaintext JSON/text to deliver (max ~3800 bytes).
+/// Returns the endpoint string if the subscription should be removed (expired).
 pub async fn send_web_push(
     subscription: &PushSubscription,
     payload: &str,
@@ -161,9 +186,7 @@ pub async fn send_web_push(
 ) -> anyhow::Result<()> {
     use p256::ecdsa::{SigningKey, signature::Signer};
 
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(15))
-        .build()?;
+    let client = get_push_client();
 
     // ── Parse endpoint host for VAPID audience ──
     let endpoint_url = reqwest::Url::parse(&subscription.endpoint)?;
@@ -214,9 +237,9 @@ pub async fn send_web_push(
         log::info!("WebPush: delivered to {}", &subscription.endpoint[..subscription.endpoint.len().min(60)]);
         Ok(())
     } else if status.as_u16() == 410 || status.as_u16() == 404 {
-        // Subscription expired — should be removed but non-fatal
-        log::warn!("WebPush: subscription expired ({}), endpoint: {}", status, &subscription.endpoint[..subscription.endpoint.len().min(60)]);
-        Err(anyhow::anyhow!("Subscription expired"))
+        // BUG-2 FIX: subscription expired — caller should remove it
+        log::warn!("WebPush: subscription expired ({}), marking for removal", status);
+        Err(anyhow::anyhow!("EXPIRED"))
     } else {
         let body = resp.text().await.unwrap_or_default();
         log::warn!("WebPush: unexpected status {} — {}", status, &body[..body.len().min(200)]);

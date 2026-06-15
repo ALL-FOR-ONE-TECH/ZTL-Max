@@ -1,22 +1,25 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>ZTL Messenger — Conversations</title>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <link
+        href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600&display=swap"
+        rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
         :root {
             --bg: #060713;
-            --panel: rgba(13,14,33,0.85);
-            --card: rgba(22,23,50,0.6);
-            --border: rgba(124,58,237,0.18);
-            --border-focus: rgba(124,58,237,0.6);
+            --panel: rgba(13, 14, 33, 0.85);
+            --card: rgba(22, 23, 50, 0.6);
+            --border: rgba(124, 58, 237, 0.18);
+            --border-focus: rgba(124, 58, 237, 0.6);
             --text: #f8fafc;
             --text2: #94a3b8;
             --primary: #7c3aed;
-            --primary-glow: rgba(124,58,237,0.35);
+            --primary-glow: rgba(124, 58, 237, 0.35);
             --cyan: #06b6d4;
             --green: #10b981;
             --red: #ef4444;
@@ -24,7 +27,12 @@
             --blur: blur(16px);
         }
 
-        * { box-sizing: border-box; margin: 0; padding: 0; }
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
         body {
             font-family: 'Inter', sans-serif;
             background: var(--bg);
@@ -34,8 +42,8 @@
             flex-direction: column;
             overflow: hidden;
             background-image:
-                radial-gradient(at 0% 0%, rgba(124,58,237,0.07) 0, transparent 55%),
-                radial-gradient(at 100% 100%, rgba(6,182,212,0.07) 0, transparent 55%);
+                radial-gradient(at 0% 0%, rgba(124, 58, 237, 0.07) 0, transparent 55%),
+                radial-gradient(at 100% 100%, rgba(6, 182, 212, 0.07) 0, transparent 55%);
         }
 
         /* ── Top Bar ── */
@@ -44,12 +52,13 @@
             align-items: center;
             justify-content: space-between;
             padding: 0.9rem 1.5rem;
-            background: rgba(6,7,19,0.9);
-            border-bottom: 1px solid rgba(255,255,255,0.05);
+            background: rgba(6, 7, 19, 0.9);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
             backdrop-filter: var(--blur);
             flex-shrink: 0;
             z-index: 100;
         }
+
         .logo {
             display: flex;
             align-items: center;
@@ -58,10 +67,16 @@
             font-size: 1.1rem;
             font-weight: 700;
         }
-        .logo i { color: var(--cyan); font-size: 1.3rem; text-shadow: 0 0 10px rgba(6,182,212,0.4); }
+
+        .logo i {
+            color: var(--cyan);
+            font-size: 1.3rem;
+            text-shadow: 0 0 10px rgba(6, 182, 212, 0.4);
+        }
+
         .logo-badge {
-            background: rgba(6,182,212,0.12);
-            border: 1px solid rgba(6,182,212,0.25);
+            background: rgba(6, 182, 212, 0.12);
+            border: 1px solid rgba(6, 182, 212, 0.25);
             color: var(--cyan);
             font-size: 0.65rem;
             font-weight: 700;
@@ -69,7 +84,13 @@
             border-radius: 4px;
             text-transform: uppercase;
         }
-        .header-actions { display: flex; align-items: center; gap: 0.6rem; }
+
+        .header-actions {
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+        }
+
         .btn {
             display: inline-flex;
             align-items: center;
@@ -83,18 +104,27 @@
             text-decoration: none;
             border: none;
         }
+
         .btn-primary {
             background: linear-gradient(135deg, var(--primary), #6366f1);
             color: #fff;
             box-shadow: 0 4px 14px var(--primary-glow);
         }
-        .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 6px 20px rgba(124,58,237,0.5); }
+
+        .btn-primary:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 6px 20px rgba(124, 58, 237, 0.5);
+        }
+
         .btn-secondary {
-            background: rgba(255,255,255,0.05);
-            border: 1px solid rgba(255,255,255,0.08);
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.08);
             color: var(--text);
         }
-        .btn-secondary:hover { background: rgba(255,255,255,0.1); }
+
+        .btn-secondary:hover {
+            background: rgba(255, 255, 255, 0.1);
+        }
 
         /* ── Main Split Layout ── */
         .main-layout {
@@ -107,15 +137,17 @@
         .conv-sidebar {
             width: 360px;
             flex-shrink: 0;
-            border-right: 1px solid rgba(255,255,255,0.05);
+            border-right: 1px solid rgba(255, 255, 255, 0.05);
             display: flex;
             flex-direction: column;
-            background: rgba(13,14,33,0.5);
+            background: rgba(13, 14, 33, 0.5);
         }
+
         .conv-sidebar-header {
             padding: 1rem 1.25rem 0.75rem;
-            border-bottom: 1px solid rgba(255,255,255,0.04);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.04);
         }
+
         .conv-sidebar-header h2 {
             font-family: 'Outfit', sans-serif;
             font-size: 1rem;
@@ -125,16 +157,22 @@
             letter-spacing: 0.5px;
             margin-bottom: 0.75rem;
         }
+
         .search-bar {
             display: flex;
             align-items: center;
-            background: rgba(22,23,50,0.7);
-            border: 1px solid rgba(255,255,255,0.07);
+            background: rgba(22, 23, 50, 0.7);
+            border: 1px solid rgba(255, 255, 255, 0.07);
             border-radius: 0.45rem;
             padding: 0.5rem 0.75rem;
             gap: 0.5rem;
         }
-        .search-bar i { color: var(--text2); font-size: 0.85rem; }
+
+        .search-bar i {
+            color: var(--text2);
+            font-size: 0.85rem;
+        }
+
         .search-bar input {
             background: transparent;
             border: none;
@@ -143,15 +181,25 @@
             font-size: 0.87rem;
             flex: 1;
         }
-        .search-bar input::placeholder { color: var(--text2); }
+
+        .search-bar input::placeholder {
+            color: var(--text2);
+        }
 
         .conv-list {
             flex: 1;
             overflow-y: auto;
             padding: 0.5rem 0;
         }
-        .conv-list::-webkit-scrollbar { width: 5px; }
-        .conv-list::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.08); border-radius: 3px; }
+
+        .conv-list::-webkit-scrollbar {
+            width: 5px;
+        }
+
+        .conv-list::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.08);
+            border-radius: 3px;
+        }
 
         .conv-item {
             display: flex;
@@ -161,10 +209,17 @@
             cursor: pointer;
             transition: background 0.15s;
             position: relative;
-            border-bottom: 1px solid rgba(255,255,255,0.03);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.03);
         }
-        .conv-item:hover { background: rgba(124,58,237,0.07); }
-        .conv-item.active { background: rgba(124,58,237,0.12); border-left: 3px solid var(--primary); }
+
+        .conv-item:hover {
+            background: rgba(124, 58, 237, 0.07);
+        }
+
+        .conv-item.active {
+            background: rgba(124, 58, 237, 0.12);
+            border-left: 3px solid var(--primary);
+        }
 
         .conv-avatar {
             width: 46px;
@@ -178,10 +233,14 @@
             font-size: 1rem;
             color: #fff;
             flex-shrink: 0;
-            border: 1.5px solid rgba(255,255,255,0.12);
+            border: 1.5px solid rgba(255, 255, 255, 0.12);
         }
 
-        .conv-info { flex: 1; min-width: 0; }
+        .conv-info {
+            flex: 1;
+            min-width: 0;
+        }
+
         .conv-name {
             font-family: 'Outfit', sans-serif;
             font-size: 0.92rem;
@@ -190,6 +249,7 @@
             overflow: hidden;
             text-overflow: ellipsis;
         }
+
         .conv-preview {
             font-size: 0.78rem;
             color: var(--text2);
@@ -198,6 +258,7 @@
             text-overflow: ellipsis;
             margin-top: 0.2rem;
         }
+
         .conv-meta {
             display: flex;
             flex-direction: column;
@@ -205,10 +266,12 @@
             gap: 0.35rem;
             flex-shrink: 0;
         }
+
         .conv-time {
             font-size: 0.72rem;
             color: var(--text2);
         }
+
         .unread-badge {
             background: var(--primary);
             color: #fff;
@@ -233,8 +296,17 @@
             text-align: center;
             padding: 2rem;
         }
-        .conv-empty i { font-size: 2.5rem; color: var(--primary); opacity: 0.4; }
-        .conv-empty p { font-size: 0.87rem; line-height: 1.5; }
+
+        .conv-empty i {
+            font-size: 2.5rem;
+            color: var(--primary);
+            opacity: 0.4;
+        }
+
+        .conv-empty p {
+            font-size: 0.87rem;
+            line-height: 1.5;
+        }
 
         /* ── Right: Chat Viewer / Empty State ── */
         .chat-pane {
@@ -254,18 +326,21 @@
             color: var(--text2);
             text-align: center;
         }
+
         .chat-pane-empty .hero-icon {
             font-size: 4rem;
             color: var(--primary);
             opacity: 0.2;
             margin-bottom: 0.5rem;
         }
+
         .chat-pane-empty h2 {
             font-family: 'Outfit', sans-serif;
             font-size: 1.3rem;
             font-weight: 600;
-            color: rgba(255,255,255,0.5);
+            color: rgba(255, 255, 255, 0.5);
         }
+
         .chat-pane-empty p {
             font-size: 0.87rem;
             max-width: 320px;
@@ -282,38 +357,53 @@
         .modal-overlay {
             position: fixed;
             inset: 0;
-            background: rgba(0,0,0,0.75);
+            background: rgba(0, 0, 0, 0.75);
             display: flex;
             align-items: center;
             justify-content: center;
             z-index: 1000;
             backdrop-filter: blur(4px);
         }
+
         .modal-card {
-            background: rgba(18,19,42,0.98);
+            background: rgba(18, 19, 42, 0.98);
             border: 1px solid var(--border);
             border-radius: 1rem;
             padding: 2rem;
             width: 440px;
             max-width: 95vw;
-            box-shadow: 0 20px 60px rgba(0,0,0,0.6), 0 0 40px rgba(124,58,237,0.1);
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6), 0 0 40px rgba(124, 58, 237, 0.1);
         }
+
         .modal-card h2 {
             font-family: 'Outfit', sans-serif;
             font-size: 1.2rem;
             font-weight: 700;
             margin-bottom: 0.4rem;
         }
+
         .modal-card p {
             font-size: 0.83rem;
             color: var(--text2);
             margin-bottom: 1.5rem;
         }
-        .form-group { display: flex; flex-direction: column; gap: 0.35rem; margin-bottom: 1rem; }
-        .form-group label { font-size: 0.78rem; font-weight: 500; color: var(--text2); }
+
+        .form-group {
+            display: flex;
+            flex-direction: column;
+            gap: 0.35rem;
+            margin-bottom: 1rem;
+        }
+
+        .form-group label {
+            font-size: 0.78rem;
+            font-weight: 500;
+            color: var(--text2);
+        }
+
         .form-input {
-            background: rgba(22,23,50,0.8);
-            border: 1px solid rgba(255,255,255,0.08);
+            background: rgba(22, 23, 50, 0.8);
+            border: 1px solid rgba(255, 255, 255, 0.08);
             padding: 0.65rem 0.85rem;
             border-radius: 0.4rem;
             color: var(--text);
@@ -321,15 +411,22 @@
             font-size: 0.88rem;
             transition: all 0.2s;
         }
-        .form-input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 8px var(--primary-glow); }
+
+        .form-input:focus {
+            outline: none;
+            border-color: var(--primary);
+            box-shadow: 0 0 8px var(--primary-glow);
+        }
+
         .type-tabs {
             display: flex;
-            background: rgba(0,0,0,0.3);
+            background: rgba(0, 0, 0, 0.3);
             padding: 3px;
             border-radius: 8px;
             gap: 2px;
             margin-bottom: 1rem;
         }
+
         .type-tab {
             flex: 1;
             padding: 0.45rem;
@@ -343,9 +440,22 @@
             color: var(--text2);
             transition: all 0.2s;
         }
-        .type-tab.active { background: var(--primary); color: #fff; }
-        .modal-actions { display: flex; gap: 0.75rem; margin-top: 1.5rem; }
-        .modal-actions .btn { flex: 1; justify-content: center; }
+
+        .type-tab.active {
+            background: var(--primary);
+            color: #fff;
+        }
+
+        .modal-actions {
+            display: flex;
+            gap: 0.75rem;
+            margin-top: 1.5rem;
+        }
+
+        .modal-actions .btn {
+            flex: 1;
+            justify-content: center;
+        }
 
         /* ── Toast ── */
         .toast {
@@ -353,7 +463,7 @@
             bottom: 2rem;
             right: 2rem;
             padding: 0.75rem 1.4rem;
-            background: rgba(16,185,129,0.9);
+            background: rgba(16, 185, 129, 0.9);
             color: #fff;
             border-radius: 0.4rem;
             z-index: 2000;
@@ -365,523 +475,713 @@
             opacity: 0;
             transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
         }
-        .toast.show { transform: translateY(0); opacity: 1; }
-        .toast.error { background: rgba(239,68,68,0.9); }
+
+        .toast.show {
+            transform: translateY(0);
+            opacity: 1;
+        }
+
+        .toast.error {
+            background: rgba(239, 68, 68, 0.9);
+        }
+
+        /* ── Conv item action row ── */
+        .conv-actions {
+            display: none;
+            gap: 0.3rem;
+            margin-left: auto;
+            flex-shrink: 0;
+        }
+        .conv-item:hover .conv-actions {
+            display: flex;
+        }
+        .conv-action-btn {
+            width: 28px;
+            height: 28px;
+            border: 1px solid rgba(255,255,255,0.1);
+            background: rgba(255,255,255,0.05);
+            border-radius: 6px;
+            color: var(--text2);
+            font-size: 0.75rem;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.15s;
+        }
+        .conv-action-btn:hover {
+            background: rgba(124,58,237,0.2);
+            border-color: rgba(124,58,237,0.4);
+            color: var(--text);
+        }
+        .conv-action-btn.danger:hover {
+            background: rgba(239,68,68,0.15);
+            border-color: rgba(239,68,68,0.3);
+            color: var(--red);
+        }
+        /* hide meta when hovering (show actions instead) */
+        .conv-item:hover .conv-meta { display: none; }
+        .conv-item:hover .conv-actions { display: flex; }
+
+        /* ── Mobile back button ── */
+        .mobile-back-btn {
+            display: none;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.6rem 1rem;
+            background: rgba(124,58,237,0.1);
+            border: none;
+            border-bottom: 1px solid rgba(255,255,255,0.05);
+            color: var(--text);
+            cursor: pointer;
+            font-size: 0.88rem;
+            width: 100%;
+            font-family: inherit;
+        }
 
         /* ── Responsive ── */
-        @media (max-width: 640px) {
+        @media (max-width: 768px) {
             .conv-sidebar { width: 100%; }
             .chat-pane { display: none; }
             .conv-sidebar.hidden { display: none; }
-            .chat-pane.mobile-visible { display: flex; width: 100%; }
+            .chat-pane.mobile-visible {
+                display: flex;
+                width: 100%;
+                flex-direction: column;
+            }
+            .mobile-back-btn { display: flex; }
+            header { padding: 0.7rem 1rem; }
+            .logo-badge { display: none; }
+            .header-actions .btn span { display: none; }
         }
     </style>
 </head>
+
 <body>
 
-<header>
-    <div class="logo">
-        <i class="fa-solid fa-comment-dots"></i>
-        ZTL Messenger
-        <span class="logo-badge">Inbox</span>
-    </div>
-    <div class="header-actions">
-        <button class="btn btn-secondary" id="inviteFriendBtn" style="display:none; background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.25); color: #10b981;"><i class="fa-solid fa-user-plus"></i> Invite Friend</button>
-        <a href="/" class="btn btn-secondary"><i class="fa-solid fa-folder"></i> Files</a>
-        <button class="btn btn-primary" id="newChatBtn"><i class="fa-solid fa-plus"></i> New Chat</button>
-    </div>
-</header>
-
-<div class="main-layout">
-    <!-- Conversation List -->
-    <aside class="conv-sidebar" id="convSidebar">
-        <div class="conv-sidebar-header">
-            <h2>Conversations</h2>
-            <div class="search-bar">
-                <i class="fa-solid fa-magnifying-glass"></i>
-                <input type="text" id="searchInput" placeholder="Search conversations...">
-            </div>
+    <header>
+        <div class="logo">
+            <i class="fa-solid fa-comment-dots"></i>
+            ZTL Messenger
+            <span class="logo-badge">Inbox</span>
         </div>
-        <div class="conv-list" id="convList">
-            <div class="conv-empty" id="convEmptyState">
-                <i class="fa-solid fa-comments"></i>
-                <p>No conversations yet.<br>Start a new 1-on-1 or group chat.</p>
-            </div>
+        <div class="header-actions">
+            <button class="btn btn-secondary" id="inviteFriendBtn"
+                style="display:none; background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.25); color: #10b981;"><i
+                    class="fa-solid fa-user-plus"></i> Invite Friend</button>
+            <a href="/" class="btn btn-secondary"><i class="fa-solid fa-folder"></i> Files</a>
+            <button class="btn btn-primary" id="newChatBtn"><i class="fa-solid fa-plus"></i> New Chat</button>
         </div>
-    </aside>
+    </header>
 
-    <!-- Chat Pane -->
-    <main class="chat-pane" id="chatPane">
-        <div class="chat-pane-empty" id="chatPaneEmpty">
-            <i class="fa-solid fa-shield-halved hero-icon"></i>
-            <h2>Select a Conversation</h2>
-            <p>End-to-end encrypted 1-on-1 and group messaging. Each chat is a separate encrypted <code>.chat</code> file.</p>
-        </div>
-        <iframe class="chat-iframe" id="chatIframe" title="Chat Viewer"></iframe>
-    </main>
-</div>
-
-<!-- New Chat Modal -->
-<div class="modal-overlay" id="newChatModal" style="display:none;">
-    <div class="modal-card">
-        <h2><i class="fa-solid fa-comment-plus" style="color:var(--cyan);margin-right:0.5rem;"></i>New Conversation</h2>
-        <p>Create a new encrypted chat. The system will automatically secure it with end-to-end encryption.</p>
-
-        <div class="type-tabs">
-            <button class="type-tab active" id="tab1on1">
-                <i class="fa-solid fa-user-friends"></i> 1-on-1
-            </button>
-            <button class="type-tab" id="tabGroup">
-                <i class="fa-solid fa-users"></i> Group
-            </button>
-        </div>
-
-        <div class="form-group">
-            <label for="newConvTitle">Conversation Title</label>
-            <input type="text" id="newConvTitle" class="form-input" placeholder="e.g. Chat with Bob">
-        </div>
-
-        <!-- Group only: participant list -->
-        <div id="groupParticipantArea" style="display:none;">
-            <div class="form-group">
-                <label>Participants (besides you)</label>
-                <div id="participantTagList" style="display:flex;flex-wrap:wrap;gap:0.4rem;margin-bottom:0.5rem;"></div>
-                <div style="display:flex;gap:0.4rem;">
-                    <input type="text" id="addParticipantInput" class="form-input" placeholder="Name..." style="flex:1;">
-                    <button class="btn btn-secondary" id="addParticipantBtn" style="padding:0.5rem 0.75rem;">
-                        <i class="fa-solid fa-plus"></i>
-                    </button>
+    <div class="main-layout">
+        <!-- Conversation List -->
+        <aside class="conv-sidebar" id="convSidebar">
+            <div class="conv-sidebar-header">
+                <h2>Conversations</h2>
+                <div class="search-bar">
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                    <input type="text" id="searchInput" placeholder="Search conversations...">
                 </div>
             </div>
-        </div>
+            <div class="conv-list" id="convList">
+                <div class="conv-empty" id="convEmptyState">
+                    <i class="fa-solid fa-comments"></i>
+                    <p>No conversations yet.<br>Start a new 1-on-1 or group chat.</p>
+                </div>
+            </div>
+        </aside>
 
-        <div class="modal-actions">
-            <button class="btn btn-primary" id="createConvBtn"><i class="fa-solid fa-lock"></i> Create & Open</button>
-            <button class="btn btn-secondary" id="cancelNewChatBtn">Cancel</button>
+        <!-- Chat Pane -->
+        <main class="chat-pane" id="chatPane">
+            <button class="mobile-back-btn" id="mobileBackBtn">
+                <i class="fa-solid fa-arrow-left"></i> Back to Conversations
+            </button>
+            <div class="chat-pane-empty" id="chatPaneEmpty">
+                <i class="fa-solid fa-shield-halved hero-icon"></i>
+                <h2>Select a Conversation</h2>
+                <p>End-to-end encrypted 1-on-1 and group messaging. Each chat is a separate encrypted <code>.chat</code>
+                    file.</p>
+            </div>
+            <iframe class="chat-iframe" id="chatIframe" title="Chat Viewer"></iframe>
+        </main>
+    </div>
+
+    <!-- New Chat Modal -->
+    <div class="modal-overlay" id="newChatModal" style="display:none;">
+        <div class="modal-card">
+            <h2><i class="fa-solid fa-comment-plus" style="color:var(--cyan);margin-right:0.5rem;"></i>New Conversation
+            </h2>
+            <p>Create a new encrypted chat. The system will automatically secure it with end-to-end encryption.</p>
+
+            <div class="type-tabs">
+                <button class="type-tab active" id="tab1on1">
+                    <i class="fa-solid fa-user-friends"></i> 1-on-1
+                </button>
+                <button class="type-tab" id="tabGroup">
+                    <i class="fa-solid fa-users"></i> Group
+                </button>
+            </div>
+
+            <div class="form-group">
+                <label for="newConvTitle">Conversation Title</label>
+                <input type="text" id="newConvTitle" class="form-input" placeholder="e.g. Chat with Bob">
+            </div>
+
+            <!-- Group only: participant list -->
+            <div id="groupParticipantArea" style="display:none;">
+                <div class="form-group">
+                    <label>Participants (besides you)</label>
+                    <div id="participantTagList" style="display:flex;flex-wrap:wrap;gap:0.4rem;margin-bottom:0.5rem;">
+                    </div>
+                    <div style="display:flex;gap:0.4rem;">
+                        <input type="text" id="addParticipantInput" class="form-input" placeholder="Name..."
+                            style="flex:1;">
+                        <button class="btn btn-secondary" id="addParticipantBtn" style="padding:0.5rem 0.75rem;">
+                            <i class="fa-solid fa-plus"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal-actions">
+                <button class="btn btn-primary" id="createConvBtn"><i class="fa-solid fa-lock"></i> Create &
+                    Open</button>
+                <button class="btn btn-secondary" id="cancelNewChatBtn">Cancel</button>
+            </div>
         </div>
     </div>
-</div>
 
-<!-- Invite Friend Modal -->
-<div class="modal-overlay" id="inviteModal" style="display:none;">
-    <div class="modal-card">
-        <h2><i class="fa-solid fa-user-plus" style="color:var(--cyan);margin-right:0.5rem;"></i>Invite a Friend</h2>
-        <p>Generate a secure, one-time invite link for this conversation.</p>
-        
-        <div class="form-group" id="inviteInputArea">
-            <label for="inviteGuestName">Friend's Name / Alias</label>
-            <input type="text" id="inviteGuestName" class="form-input" placeholder="e.g. Bob" style="margin-bottom:1rem;">
-            
-            <label for="inviteNotifyChannel">Auto-Send Link Updates (Optional)</label>
-            <select id="inviteNotifyChannel" class="form-input" style="margin-bottom:0.5rem; background:rgba(0,0,0,0.3); border:1px solid rgba(255,255,255,0.1); color:white; padding:0.5rem; width:100%; border-radius:6px;">
-                <option value="">Do not auto-send (Copy link manually)</option>
-                <option value="telegram_c1">Telegram Channel 1 (Configured Bot)</option>
-                <option value="telegram_c2">Telegram Channel 2 (Configured Bot)</option>
-                <option value="telegram_custom">Custom Telegram Chat ID (Group or Personal)</option>
-                <option value="webhook_env">Global Discord/Slack Webhook (from .env)</option>
-                <option value="webhook_custom">Custom Discord/Slack Webhook URL</option>
-            </select>
-            <input type="text" id="inviteNotifyCustom" class="form-input" placeholder="Enter custom Webhook URL or Telegram Chat ID..." style="display:none; margin-top:0.5rem; margin-bottom:1rem;">
-            
-            <button class="btn btn-primary" id="generateInviteBtn" style="margin-top: 1rem;"><i class="fa-solid fa-link"></i> Generate Link</button>
-        </div>
-        
-        <div class="form-group" id="inviteResultArea" style="display:none;">
-            <label for="inviteLinkResult">Invite Link</label>
-            <input type="text" id="inviteLinkResult" class="form-input" readonly onclick="this.select()">
-            <p style="font-size:0.75rem; color:var(--text2); margin-top:0.5rem;">This direct link connects to your ZTL instance. If ngrok resets, the link update is automatically broadcasted to the chosen channel.</p>
-            <button class="btn btn-primary" id="copyInviteLinkBtn" style="margin-top: 1rem;"><i class="fa-solid fa-copy"></i> Copy Link</button>
-        </div>
-        
-        <div class="modal-actions" style="margin-top: 1rem;">
-            <button class="btn btn-secondary" id="closeInviteModalBtn" style="width:100%;">Close</button>
+    <!-- Rename Conversation Modal -->
+    <div class="modal-overlay" id="renameModal" style="display:none;">
+        <div class="modal-card" style="width:380px;">
+            <h2><i class="fa-solid fa-pen" style="color:var(--cyan);margin-right:0.5rem;"></i>Rename Conversation</h2>
+            <p>Change the display name for this chat.</p>
+            <div class="form-group">
+                <label for="renameInput">New Name</label>
+                <input type="text" id="renameInput" class="form-input" maxlength="80" placeholder="e.g. Chat with Alice">
+            </div>
+            <div class="modal-actions">
+                <button class="btn btn-primary" id="confirmRenameBtn"><i class="fa-solid fa-check"></i> Save</button>
+                <button class="btn btn-secondary" id="cancelRenameBtn">Cancel</button>
+            </div>
         </div>
     </div>
-</div>
 
-<!-- Toast Notification -->
-<div class="toast" id="toast">
-    <i class="fa-solid fa-circle-check"></i>
-    <span id="toastMsg">Done</span>
-</div>
+    <!-- Invite Friend Modal -->
+    <div class="modal-overlay" id="inviteModal" style="display:none;">
+        <div class="modal-card">
+            <h2><i class="fa-solid fa-user-plus" style="color:var(--cyan);margin-right:0.5rem;"></i>Invite a Friend</h2>
+            <p>Generate a secure, one-time invite link for this conversation.</p>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<script>
-// ──────────────────────────────────────────────────────────────────
-// ZTL Inbox — WhatsApp-style conversation manager
-// ──────────────────────────────────────────────────────────────────
+            <div class="form-group" id="inviteInputArea">
+                <label for="inviteGuestName">Friend's Name / Alias</label>
+                <input type="text" id="inviteGuestName" class="form-input" placeholder="e.g. Bob"
+                    style="margin-bottom:1rem;">
 
-const CRYPT_MAGIC = "CHAT1";
-const SALT_LEN = 16;
-const NONCE_LEN = 12;
-const ITERATIONS = 100000;
+                <label for="inviteNotifyChannel">Auto-Send Link Updates (Optional)</label>
+                <select id="inviteNotifyChannel" class="form-input"
+                    style="margin-bottom:0.5rem; background:rgba(0,0,0,0.3); border:1px solid rgba(255,255,255,0.1); color:white; padding:0.5rem; width:100%; border-radius:6px;">
+                    <option value="">Do not auto-send (Copy link manually)</option>
+                    <option value="telegram_c1">Telegram Channel 1 (Configured Bot)</option>
+                    <option value="telegram_c2">Telegram Channel 2 (Configured Bot)</option>
+                    <option value="telegram_custom">Custom Telegram Chat ID (Group or Personal)</option>
+                    <option value="webhook_env">Global Discord/Slack Webhook (from .env)</option>
+                    <option value="webhook_custom">Custom Discord/Slack Webhook URL</option>
+                </select>
+                <input type="text" id="inviteNotifyCustom" class="form-input"
+                    placeholder="Enter custom Webhook URL or Telegram Chat ID..."
+                    style="display:none; margin-top:0.5rem; margin-bottom:1rem;">
 
-let conversations = [];    // from /api/chat/list
-let activeConvId = null;
-let convType = "1to1";
-let groupParticipants = [];  // for group creation
+                <button class="btn btn-primary" id="generateInviteBtn" style="margin-top: 1rem;"><i
+                        class="fa-solid fa-link"></i> Generate Link</button>
+            </div>
 
-// ── Crypto (same as chat.html) ────────────────────────────────────
+            <div class="form-group" id="inviteResultArea" style="display:none;">
+                <label for="inviteLinkResult">Invite Link</label>
+                <input type="text" id="inviteLinkResult" class="form-input" readonly onclick="this.select()">
+                <p style="font-size:0.75rem; color:var(--text2); margin-top:0.5rem;">This direct link connects to your
+                    ZTL instance. If ngrok resets, the link update is automatically broadcasted to the chosen channel.
+                </p>
+                <button class="btn btn-primary" id="copyInviteLinkBtn" style="margin-top: 1rem;"><i
+                        class="fa-solid fa-copy"></i> Copy Link</button>
+            </div>
 
-async function deriveKey(password, salt) {
-    const enc = new TextEncoder();
-    const base = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveKey"]);
-    return crypto.subtle.deriveKey(
-        { name: "PBKDF2", salt, iterations: ITERATIONS, hash: "SHA-256" },
-        base,
-        { name: "AES-GCM", length: 256 },
-        false,
-        ["encrypt", "decrypt"]
-    );
-}
+            <div class="modal-actions" style="margin-top: 1rem;">
+                <button class="btn btn-secondary" id="closeInviteModalBtn" style="width:100%;">Close</button>
+            </div>
+        </div>
+    </div>
 
-async function encryptContainer(zipBytes, password) {
-    const salt = crypto.getRandomValues(new Uint8Array(SALT_LEN));
-    const nonce = crypto.getRandomValues(new Uint8Array(NONCE_LEN));
-    const key = await deriveKey(password, salt);
-    const enc = await crypto.subtle.encrypt({ name: "AES-GCM", iv: nonce, tagLength: 128 }, key, zipBytes);
-    const magic = new TextEncoder().encode(CRYPT_MAGIC);
-    const buf = new Uint8Array(magic.length + salt.length + nonce.length + enc.byteLength);
-    buf.set(magic, 0);
-    buf.set(salt, magic.length);
-    buf.set(nonce, magic.length + salt.length);
-    buf.set(new Uint8Array(enc), magic.length + salt.length + nonce.length);
-    return buf.buffer;
-}
+    <!-- Toast Notification -->
+    <div class="toast" id="toast">
+        <i class="fa-solid fa-circle-check"></i>
+        <span id="toastMsg">Done</span>
+    </div>
 
-// ── Toast ─────────────────────────────────────────────────────────
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script>
+        // ──────────────────────────────────────────────────────────────────
+        // ZTL Inbox — WhatsApp-style conversation manager
+        // ──────────────────────────────────────────────────────────────────
 
-function showToast(msg, isError = false) {
-    const el = document.getElementById('toast');
-    const span = document.getElementById('toastMsg');
-    span.textContent = msg;
-    el.className = 'toast' + (isError ? ' error' : '') + ' show';
-    el.querySelector('i').className = isError
-        ? 'fa-solid fa-circle-exclamation'
-        : 'fa-solid fa-circle-check';
-    setTimeout(() => el.classList.remove('show'), 3000);
-}
+        const CRYPT_MAGIC = "CHAT1";
+        const SALT_LEN = 16;
+        const NONCE_LEN = 12;
+        const ITERATIONS = 100000;
 
-// ── Conversation list ─────────────────────────────────────────────
+        let conversations = [];    // from /api/chat/list
+        let activeConvId = null;
+        let convType = "1to1";
+        let groupParticipants = [];  // for group creation
 
-function avatarColor(name) {
-    let h = 0;
-    for (let c of name) h = (c.charCodeAt(0) + ((h << 5) - h));
-    return `hsl(${Math.abs(h) % 360}, 65%, 45%)`;
-}
+        // ── Crypto (same as chat.html) ────────────────────────────────────
 
-function formatTime(ms) {
-    if (!ms) return '';
-    const diff = Date.now() - ms;
-    if (diff < 60000) return 'now';
-    if (diff < 3600000) return `${Math.floor(diff/60000)}m`;
-    if (diff < 86400000) return `${Math.floor(diff/3600000)}h`;
-    const d = new Date(ms);
-    return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
-}
+        async function deriveKey(password, salt) {
+            const enc = new TextEncoder();
+            const base = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveKey"]);
+            return crypto.subtle.deriveKey(
+                { name: "PBKDF2", salt, iterations: ITERATIONS, hash: "SHA-256" },
+                base,
+                { name: "AES-GCM", length: 256 },
+                false,
+                ["encrypt", "decrypt"]
+            );
+        }
 
-async function loadConversations() {
-    try {
-        const res = await fetch('/api/chat/list');
-        if (!res.ok) return;
-        conversations = await res.json();
-        renderConvList(conversations);
-    } catch (e) {
-        console.warn('Failed to load conversations:', e);
-    }
-}
+        async function encryptContainer(zipBytes, password) {
+            const salt = crypto.getRandomValues(new Uint8Array(SALT_LEN));
+            const nonce = crypto.getRandomValues(new Uint8Array(NONCE_LEN));
+            const key = await deriveKey(password, salt);
+            const enc = await crypto.subtle.encrypt({ name: "AES-GCM", iv: nonce, tagLength: 128 }, key, zipBytes);
+            const magic = new TextEncoder().encode(CRYPT_MAGIC);
+            const buf = new Uint8Array(magic.length + salt.length + nonce.length + enc.byteLength);
+            buf.set(magic, 0);
+            buf.set(salt, magic.length);
+            buf.set(nonce, magic.length + salt.length);
+            buf.set(new Uint8Array(enc), magic.length + salt.length + nonce.length);
+            return buf.buffer;
+        }
 
-function renderConvList(list) {
-    const container = document.getElementById('convList');
-    const empty = document.getElementById('convEmptyState');
+        // ── Toast ─────────────────────────────────────────────────────────
 
-    // Filter by search
-    const q = document.getElementById('searchInput').value.toLowerCase();
-    const filtered = q ? list.filter(c => c.title.toLowerCase().includes(q) || c.id.toLowerCase().includes(q)) : list;
+        function showToast(msg, isError = false) {
+            const el = document.getElementById('toast');
+            const span = document.getElementById('toastMsg');
+            span.textContent = msg;
+            el.className = 'toast' + (isError ? ' error' : '') + ' show';
+            el.querySelector('i').className = isError
+                ? 'fa-solid fa-circle-exclamation'
+                : 'fa-solid fa-circle-check';
+            setTimeout(() => el.classList.remove('show'), 3000);
+        }
 
-    if (filtered.length === 0) {
-        container.innerHTML = '';
-        container.appendChild(empty);
-        empty.style.display = 'flex';
-        return;
-    }
-    empty.style.display = 'none';
-    container.innerHTML = '';
+        // ── Conversation list ─────────────────────────────────────────────
 
-    filtered.forEach(conv => {
-        const item = document.createElement('div');
-        item.className = 'conv-item' + (conv.id === activeConvId ? ' active' : '');
-        item.dataset.convId = conv.id;
+        function avatarColor(name) {
+            let h = 0;
+            for (let c of name) h = (c.charCodeAt(0) + ((h << 5) - h));
+            return `hsl(${Math.abs(h) % 360}, 65%, 45%)`;
+        }
 
-        const displayName = conv.title || conv.id;
-        const initials = displayName.substring(0, 2).toUpperCase();
-        const color = avatarColor(displayName);
+        function formatTime(ms) {
+            if (!ms) return '';
+            const diff = Date.now() - ms;
+            if (diff < 60000) return 'now';
+            if (diff < 3600000) return `${Math.floor(diff / 60000)}m`;
+            if (diff < 86400000) return `${Math.floor(diff / 3600000)}h`;
+            const d = new Date(ms);
+            return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+        }
 
-        // Read unread count from localStorage
-        const seenSize = parseInt(localStorage.getItem(`ztl_seen_${conv.id}`) || '0');
-        const hasNew = conv.size_bytes > seenSize && seenSize > 0;
+        async function loadConversations() {
+            try {
+                const res = await fetch('/api/chat/list');
+                if (!res.ok) return;
+                conversations = await res.json();
+                renderConvList(conversations);
+            } catch (e) {
+                console.warn('Failed to load conversations:', e);
+            }
+        }
 
-        item.innerHTML = `
+        function renderConvList(list) {
+            const container = document.getElementById('convList');
+            const empty = document.getElementById('convEmptyState');
+
+            // Filter by search
+            const q = document.getElementById('searchInput').value.toLowerCase();
+            const filtered = q ? list.filter(c => c.title.toLowerCase().includes(q) || c.id.toLowerCase().includes(q)) : list;
+
+            if (filtered.length === 0) {
+                container.innerHTML = '';
+                container.appendChild(empty);
+                empty.style.display = 'flex';
+                return;
+            }
+            empty.style.display = 'none';
+            container.innerHTML = '';
+
+            filtered.forEach(conv => {
+                const item = document.createElement('div');
+                item.className = 'conv-item' + (conv.id === activeConvId ? ' active' : '');
+                item.dataset.convId = conv.id;
+                item.style.position = 'relative';
+
+                const displayName = conv.title || conv.id;
+                const initials = displayName.substring(0, 2).toUpperCase();
+                const color = avatarColor(displayName);
+
+                // Read unread count from localStorage
+                const seenSize = parseInt(localStorage.getItem(`ztl_seen_${conv.id}`) || '0');
+                const hasNew = conv.size_bytes > seenSize && seenSize > 0;
+
+                item.innerHTML = `
             <div class="conv-avatar" style="background:${color};">${initials}</div>
             <div class="conv-info">
                 <div class="conv-name">${displayName}</div>
-                <div class="conv-preview">🔒 Encrypted conversation</div>
+                <div class="conv-preview">🔒 ${conv.conv_type === 'group' ? 'Group' : '1-on-1'} · ${conv.has_active_invites ? '<span style="color:#10b981">invite active</span>' : 'no pending invite'}</div>
             </div>
             <div class="conv-meta">
                 <div class="conv-time">${formatTime(conv.modified_ms)}</div>
                 ${hasNew ? '<div class="unread-badge">!</div>' : ''}
             </div>
+            <div class="conv-actions">
+                <button class="conv-action-btn" title="Rename" data-action="rename" data-conv-id="${conv.id}" data-conv-title="${displayName.replace(/"/g,'&quot;')}"><i class="fa-solid fa-pen"></i></button>
+                <button class="conv-action-btn" title="New Invite" data-action="invite" data-conv-id="${conv.id}"><i class="fa-solid fa-user-plus"></i></button>
+            </div>
         `;
 
-        item.addEventListener('click', () => openConversation(conv));
-        container.appendChild(item);
-    });
-}
+                // Click on main area opens conversation
+                item.addEventListener('click', (e) => {
+                    if (e.target.closest('.conv-action-btn')) return;
+                    openConversation(conv);
+                });
 
-function openConversation(conv) {
-    activeConvId = conv.id;
+                // Action button handlers
+                item.querySelector('[data-action="rename"]').addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    openRenameModal(conv.id, displayName);
+                });
+                item.querySelector('[data-action="invite"]').addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    activeConvId = conv.id;
+                    openInviteModal();
+                });
 
-    // Mark as seen (store current size)
-    localStorage.setItem(`ztl_seen_${conv.id}`, conv.size_bytes.toString());
+                container.appendChild(item);
+            });
+        }
 
-    // Update active state
-    document.querySelectorAll('.conv-item').forEach(el => {
-        el.classList.toggle('active', el.dataset.convId === conv.id);
-    });
+        function openConversation(conv) {
+            activeConvId = conv.id;
 
-    // Show invite friend button in header since a conversation is active now
-    document.getElementById('inviteFriendBtn').style.display = 'inline-flex';
+            // Mark as seen (store current size)
+            localStorage.setItem(`ztl_seen_${conv.id}`, conv.size_bytes.toString());
 
-    // Show iframe
-    const paneEmpty = document.getElementById('chatPaneEmpty');
-    const iframe = document.getElementById('chatIframe');
-    paneEmpty.style.display = 'none';
-    iframe.style.display = 'flex';
+            // Update active state
+            document.querySelectorAll('.conv-item').forEach(el => {
+                el.classList.toggle('active', el.dataset.convId === conv.id);
+            });
 
-    // Load chat viewer in iframe, pass conv id
-    iframe.src = `/chat/viewer?conv=${encodeURIComponent(conv.id)}`;
-}
+            // Show invite friend button in header since a conversation is active now
+            document.getElementById('inviteFriendBtn').style.display = 'inline-flex';
 
-// ── New Chat Modal ────────────────────────────────────────────────
+            // Show iframe
+            const paneEmpty = document.getElementById('chatPaneEmpty');
+            const iframe = document.getElementById('chatIframe');
+            paneEmpty.style.display = 'none';
+            iframe.style.display = 'flex';
 
-document.getElementById('newChatBtn').onclick = () => {
-    document.getElementById('newChatModal').style.display = 'flex';
-};
-document.getElementById('cancelNewChatBtn').onclick = () => {
-    document.getElementById('newChatModal').style.display = 'none';
-};
+            // Mobile: hide sidebar, show chat pane
+            const sidebar = document.getElementById('convSidebar');
+            const chatPane = document.getElementById('chatPane');
+            if (window.innerWidth <= 768) {
+                sidebar.classList.add('hidden');
+                chatPane.classList.add('mobile-visible');
+            }
 
-document.getElementById('tab1on1').onclick = function() {
-    convType = '1to1';
-    this.classList.add('active');
-    document.getElementById('tabGroup').classList.remove('active');
-    document.getElementById('groupParticipantArea').style.display = 'none';
-    document.getElementById('newConvTitle').placeholder = 'e.g. Chat with Bob';
-};
+            // Load chat viewer in iframe, pass conv id
+            iframe.src = `/chat/viewer?conv=${encodeURIComponent(conv.id)}`;
+        }
 
-document.getElementById('tabGroup').onclick = function() {
-    convType = 'group';
-    this.classList.add('active');
-    document.getElementById('tab1on1').classList.remove('active');
-    document.getElementById('groupParticipantArea').style.display = 'block';
-    document.getElementById('newConvTitle').placeholder = 'e.g. Team Alpha';
-};
+        // Mobile back button
+        document.getElementById('mobileBackBtn').addEventListener('click', () => {
+            const sidebar = document.getElementById('convSidebar');
+            const chatPane = document.getElementById('chatPane');
+            sidebar.classList.remove('hidden');
+            chatPane.classList.remove('mobile-visible');
+        });
 
-document.getElementById('addParticipantBtn').onclick = () => {
-    const inp = document.getElementById('addParticipantInput');
-    const name = inp.value.trim();
-    if (!name || groupParticipants.includes(name)) return;
-    groupParticipants.push(name);
-    inp.value = '';
-    renderParticipantTags();
-};
+        // ── Rename Modal ─────────────────────────────────────────────────
 
-function renderParticipantTags() {
-    const list = document.getElementById('participantTagList');
-    list.innerHTML = '';
-    groupParticipants.forEach(name => {
-        const chip = document.createElement('div');
-        chip.style.cssText = 'display:inline-flex;align-items:center;gap:0.4rem;background:rgba(124,58,237,0.15);border:1px solid rgba(124,58,237,0.3);border-radius:2rem;padding:0.25rem 0.6rem;font-size:0.78rem;';
-        chip.innerHTML = `<span>${name}</span><i class="fa-solid fa-xmark" style="cursor:pointer;color:#94a3b8;" data-name="${name}"></i>`;
-        chip.querySelector('i').onclick = (e) => {
-            groupParticipants = groupParticipants.filter(n => n !== e.target.dataset.name);
+        let renameTargetConvId = null;
+
+        function openRenameModal(convId, currentTitle) {
+            renameTargetConvId = convId;
+            document.getElementById('renameInput').value = currentTitle;
+            document.getElementById('renameModal').style.display = 'flex';
+            setTimeout(() => document.getElementById('renameInput').select(), 50);
+        }
+
+        document.getElementById('cancelRenameBtn').onclick = () => {
+            document.getElementById('renameModal').style.display = 'none';
+        };
+
+        document.getElementById('confirmRenameBtn').onclick = async () => {
+            const newTitle = document.getElementById('renameInput').value.trim();
+            if (!newTitle || !renameTargetConvId) return;
+            const btn = document.getElementById('confirmRenameBtn');
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Saving...';
+            try {
+                const res = await fetch('/api/chat/rename', {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ conv_id: renameTargetConvId, new_title: newTitle })
+                });
+                if (!res.ok) throw new Error(await res.text());
+                showToast(`Renamed to "${newTitle}"`);
+                document.getElementById('renameModal').style.display = 'none';
+                await loadConversations();
+            } catch (e) {
+                showToast('Rename failed: ' + e.message, true);
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fa-solid fa-check"></i> Save';
+            }
+        };
+
+        // Enter key in rename input
+        document.getElementById('renameInput').addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') document.getElementById('confirmRenameBtn').click();
+        });
+
+        function openInviteModal() {
+            document.getElementById('inviteGuestName').value = '';
+            document.getElementById('inviteNotifyChannel').value = '';
+            document.getElementById('inviteNotifyCustom').value = '';
+            document.getElementById('inviteNotifyCustom').style.display = 'none';
+            document.getElementById('inviteInputArea').style.display = 'block';
+            document.getElementById('inviteResultArea').style.display = 'none';
+            document.getElementById('inviteModal').style.display = 'flex';
+            document.getElementById('inviteGuestName').focus();
+        }
+
+        // ── New Chat Modal ────────────────────────────────────────────────
+
+        document.getElementById('newChatBtn').onclick = () => {
+            document.getElementById('newChatModal').style.display = 'flex';
+        };
+        document.getElementById('cancelNewChatBtn').onclick = () => {
+            document.getElementById('newChatModal').style.display = 'none';
+        };
+
+        document.getElementById('tab1on1').onclick = function () {
+            convType = '1to1';
+            this.classList.add('active');
+            document.getElementById('tabGroup').classList.remove('active');
+            document.getElementById('groupParticipantArea').style.display = 'none';
+            document.getElementById('newConvTitle').placeholder = 'e.g. Chat with Bob';
+        };
+
+        document.getElementById('tabGroup').onclick = function () {
+            convType = 'group';
+            this.classList.add('active');
+            document.getElementById('tab1on1').classList.remove('active');
+            document.getElementById('groupParticipantArea').style.display = 'block';
+            document.getElementById('newConvTitle').placeholder = 'e.g. Team Alpha';
+        };
+
+        document.getElementById('addParticipantBtn').onclick = () => {
+            const inp = document.getElementById('addParticipantInput');
+            const name = inp.value.trim();
+            if (!name || groupParticipants.includes(name)) return;
+            groupParticipants.push(name);
+            inp.value = '';
             renderParticipantTags();
         };
-        list.appendChild(chip);
-    });
-}
 
-document.getElementById('createConvBtn').onclick = async () => {
-    const title = document.getElementById('newConvTitle').value.trim() || 'New Chat';
+        function renderParticipantTags() {
+            const list = document.getElementById('participantTagList');
+            list.innerHTML = '';
+            groupParticipants.forEach(name => {
+                const chip = document.createElement('div');
+                chip.style.cssText = 'display:inline-flex;align-items:center;gap:0.4rem;background:rgba(124,58,237,0.15);border:1px solid rgba(124,58,237,0.3);border-radius:2rem;padding:0.25rem 0.6rem;font-size:0.78rem;';
+                chip.innerHTML = `<span>${name}</span><i class="fa-solid fa-xmark" style="cursor:pointer;color:#94a3b8;" data-name="${name}"></i>`;
+                chip.querySelector('i').onclick = (e) => {
+                    groupParticipants = groupParticipants.filter(n => n !== e.target.dataset.name);
+                    renderParticipantTags();
+                };
+                list.appendChild(chip);
+            });
+        }
 
-    const createBtn = document.getElementById('createConvBtn');
-    createBtn.disabled = true;
-    createBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Creating...';
+        document.getElementById('createConvBtn').onclick = async () => {
+            const title = document.getElementById('newConvTitle').value.trim() || 'New Chat';
 
-    try {
-        // 1. Create conversation on server (gets a UUID and auto-generated password)
-        const createRes = await fetch('/api/chat/create', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ title, conv_type: convType })
-        });
-        if (!createRes.ok) throw new Error(await createRes.text());
-        const { conv_id, auto_password } = await createRes.json();
+            const createBtn = document.getElementById('createConvBtn');
+            createBtn.disabled = true;
+            createBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Creating...';
 
-        // 2. Build initial manifest
-        const manifest = {
-            version: '2',
-            conversation_id: conv_id,
-            type: convType,
-            title,
-            created: new Date().toISOString(),
-            participants: [
-                { id: 'host', display_name: 'You', role: 'host' }
-            ],
-            messages: []
+            try {
+                // 1. Create conversation on server (gets a UUID and auto-generated password)
+                const createRes = await fetch('/api/chat/create', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ title, conv_type: convType })
+                });
+                if (!createRes.ok) throw new Error(await createRes.text());
+                const { conv_id, auto_password } = await createRes.json();
+
+                // 2. Build initial manifest
+                const manifest = {
+                    version: '2',
+                    conversation_id: conv_id,
+                    type: convType,
+                    title,
+                    created: new Date().toISOString(),
+                    participants: [
+                        { id: 'host', display_name: 'You', role: 'host' }
+                    ],
+                    messages: []
+                };
+
+                // 3. Package as encrypted container using the auto-password
+                const zip = new JSZip();
+                zip.file('manifest.json', JSON.stringify(manifest, null, 2));
+                const zipBytes = await zip.generateAsync({ type: 'arraybuffer' });
+                const encContainer = await encryptContainer(zipBytes, auto_password);
+
+                // 4. Upload to server
+                const saveRes = await fetch(`/api/chat/save-conv?conv=${encodeURIComponent(conv_id)}`, {
+                    method: 'POST',
+                    body: encContainer
+                });
+                if (!saveRes.ok) throw new Error(await saveRes.text());
+
+                showToast(`"${title}" created!`);
+                document.getElementById('newChatModal').style.display = 'none';
+
+                // 5. Reload conversations and open the new one
+                await loadConversations();
+                const newConv = conversations.find(c => c.id === conv_id);
+                if (newConv) {
+                    openConversation(newConv);
+                }
+            } catch (err) {
+                console.error(err);
+                showToast('Failed to create: ' + err.message, true);
+            } finally {
+                createBtn.disabled = false;
+                createBtn.innerHTML = '<i class="fa-solid fa-lock"></i> Create & Open';
+            }
         };
 
-        // 3. Package as encrypted container using the auto-password
-        const zip = new JSZip();
-        zip.file('manifest.json', JSON.stringify(manifest, null, 2));
-        const zipBytes = await zip.generateAsync({ type: 'arraybuffer' });
-        const encContainer = await encryptContainer(zipBytes, auto_password);
+        // ── Invite Friend Modal ───────────────────────────────────────────
 
-        // 4. Upload to server
-        const saveRes = await fetch(`/api/chat/save-conv?conv=${encodeURIComponent(conv_id)}`, {
-            method: 'POST',
-            body: encContainer
-        });
-        if (!saveRes.ok) throw new Error(await saveRes.text());
+        const inviteModal = document.getElementById('inviteModal');
+        const inviteFriendBtn = document.getElementById('inviteFriendBtn');
+        const closeInviteModalBtn = document.getElementById('closeInviteModalBtn');
+        const generateInviteBtn = document.getElementById('generateInviteBtn');
+        const copyInviteLinkBtn = document.getElementById('copyInviteLinkBtn');
+        const inviteGuestNameInput = document.getElementById('inviteGuestName');
+        const inviteLinkResult = document.getElementById('inviteLinkResult');
+        const inviteInputArea = document.getElementById('inviteInputArea');
+        const inviteResultArea = document.getElementById('inviteResultArea');
+        const inviteNotifyChannel = document.getElementById('inviteNotifyChannel');
+        const inviteNotifyCustom = document.getElementById('inviteNotifyCustom');
 
-        showToast(`"${title}" created!`);
-        document.getElementById('newChatModal').style.display = 'none';
+        inviteNotifyChannel.onchange = () => {
+            const val = inviteNotifyChannel.value;
+            if (val === 'telegram_custom' || val === 'webhook_custom') {
+                inviteNotifyCustom.style.display = 'block';
+                inviteNotifyCustom.placeholder = val === 'telegram_custom' ? 'e.g. 12345678' : 'e.g. https://discord.com/api/webhooks/...';
+                inviteNotifyCustom.value = '';
+            } else {
+                inviteNotifyCustom.style.display = 'none';
+            }
+        };
 
-        // 5. Reload conversations and open the new one
-        await loadConversations();
-        const newConv = conversations.find(c => c.id === conv_id);
-        if (newConv) {
-            openConversation(newConv);
-        }
-    } catch (err) {
-        console.error(err);
-        showToast('Failed to create: ' + err.message, true);
-    } finally {
-        createBtn.disabled = false;
-        createBtn.innerHTML = '<i class="fa-solid fa-lock"></i> Create & Open';
-    }
-};
+        inviteFriendBtn.onclick = () => {
+            if (!activeConvId) return;
+            openInviteModal();
+        };
 
-// ── Invite Friend Modal ───────────────────────────────────────────
+        closeInviteModalBtn.onclick = () => {
+            inviteModal.style.display = 'none';
+        };
 
-const inviteModal = document.getElementById('inviteModal');
-const inviteFriendBtn = document.getElementById('inviteFriendBtn');
-const closeInviteModalBtn = document.getElementById('closeInviteModalBtn');
-const generateInviteBtn = document.getElementById('generateInviteBtn');
-const copyInviteLinkBtn = document.getElementById('copyInviteLinkBtn');
-const inviteGuestNameInput = document.getElementById('inviteGuestName');
-const inviteLinkResult = document.getElementById('inviteLinkResult');
-const inviteInputArea = document.getElementById('inviteInputArea');
-const inviteResultArea = document.getElementById('inviteResultArea');
-const inviteNotifyChannel = document.getElementById('inviteNotifyChannel');
-const inviteNotifyCustom = document.getElementById('inviteNotifyCustom');
+        generateInviteBtn.onclick = async () => {
+            const guestName = inviteGuestNameInput.value.trim();
+            if (!guestName) return showToast('Enter friend name / alias', true);
 
-inviteNotifyChannel.onchange = () => {
-    const val = inviteNotifyChannel.value;
-    if (val === 'telegram_custom' || val === 'webhook_custom') {
-        inviteNotifyCustom.style.display = 'block';
-        inviteNotifyCustom.placeholder = val === 'telegram_custom' ? 'e.g. 12345678' : 'e.g. https://discord.com/api/webhooks/...';
-        inviteNotifyCustom.value = '';
-    } else {
-        inviteNotifyCustom.style.display = 'none';
-    }
-};
+            let notifyVal = null;
+            const chan = inviteNotifyChannel.value;
+            if (chan === 'telegram_c1') {
+                notifyVal = 'telegram:c1';
+            } else if (chan === 'telegram_c2') {
+                notifyVal = 'telegram:c2';
+            } else if (chan === 'telegram_custom') {
+                const val = inviteNotifyCustom.value.trim();
+                if (!val) return showToast('Enter custom Telegram Chat ID', true);
+                notifyVal = 'telegram:' + val;
+            } else if (chan === 'webhook_env') {
+                notifyVal = 'webhook:env';
+            } else if (chan === 'webhook_custom') {
+                const val = inviteNotifyCustom.value.trim();
+                if (!val) return showToast('Enter custom Webhook URL', true);
+                if (!val.startsWith('http')) return showToast('Invalid Webhook URL', true);
+                notifyVal = 'webhook:' + val;
+            }
 
-inviteFriendBtn.onclick = () => {
-    if (!activeConvId) return;
-    inviteGuestNameInput.value = '';
-    inviteNotifyChannel.value = '';
-    inviteNotifyCustom.value = '';
-    inviteNotifyCustom.style.display = 'none';
-    inviteInputArea.style.display = 'block';
-    inviteResultArea.style.display = 'none';
-    inviteModal.style.display = 'flex';
-    inviteGuestNameInput.focus();
-};
+            generateInviteBtn.disabled = true;
+            generateInviteBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Generating...';
 
-closeInviteModalBtn.onclick = () => {
-    inviteModal.style.display = 'none';
-};
+            try {
+                const res = await fetch('/api/chat/invite', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        conv_id: activeConvId,
+                        display_name: guestName,
+                        notify_channel: notifyVal
+                    })
+                });
+                if (!res.ok) throw new Error(await res.text());
 
-generateInviteBtn.onclick = async () => {
-    const guestName = inviteGuestNameInput.value.trim();
-    if (!guestName) return showToast('Enter friend name / alias', true);
-    
-    let notifyVal = null;
-    const chan = inviteNotifyChannel.value;
-    if (chan === 'telegram_c1') {
-        notifyVal = 'telegram:c1';
-    } else if (chan === 'telegram_c2') {
-        notifyVal = 'telegram:c2';
-    } else if (chan === 'telegram_custom') {
-        const val = inviteNotifyCustom.value.trim();
-        if (!val) return showToast('Enter custom Telegram Chat ID', true);
-        notifyVal = 'telegram:' + val;
-    } else if (chan === 'webhook_env') {
-        notifyVal = 'webhook:env';
-    } else if (chan === 'webhook_custom') {
-        const val = inviteNotifyCustom.value.trim();
-        if (!val) return showToast('Enter custom Webhook URL', true);
-        if (!val.startsWith('http')) return showToast('Invalid Webhook URL', true);
-        notifyVal = 'webhook:' + val;
-    }
+                const data = await res.json();
+                inviteLinkResult.value = data.stable_invite_url;
+                inviteInputArea.style.display = 'none';
+                inviteResultArea.style.display = 'block';
+                showToast('Invite link generated!');
+            } catch (e) {
+                console.error(e);
+                showToast('Failed to generate invite: ' + e.message, true);
+            } finally {
+                generateInviteBtn.disabled = false;
+                generateInviteBtn.innerHTML = '<i class="fa-solid fa-link"></i> Generate Link';
+            }
+        };
 
-    generateInviteBtn.disabled = true;
-    generateInviteBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Generating...';
-    
-    try {
-        const res = await fetch('/api/chat/invite', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                conv_id: activeConvId,
-                display_name: guestName,
-                notify_channel: notifyVal
-            })
-        });
-        if (!res.ok) throw new Error(await res.text());
-        
-        const data = await res.json();
-        inviteLinkResult.value = data.stable_invite_url;
-        inviteInputArea.style.display = 'none';
-        inviteResultArea.style.display = 'block';
-        showToast('Invite link generated!');
-    } catch (e) {
-        console.error(e);
-        showToast('Failed to generate invite: ' + e.message, true);
-    } finally {
-        generateInviteBtn.disabled = false;
-        generateInviteBtn.innerHTML = '<i class="fa-solid fa-link"></i> Generate Link';
-    }
-};
+        copyInviteLinkBtn.onclick = () => {
+            inviteLinkResult.select();
+            navigator.clipboard.writeText(inviteLinkResult.value);
+            showToast('Link copied to clipboard!');
+        };
 
-copyInviteLinkBtn.onclick = () => {
-    inviteLinkResult.select();
-    navigator.clipboard.writeText(inviteLinkResult.value);
-    showToast('Link copied to clipboard!');
-};
+        // ── Search ────────────────────────────────────────────────────────
 
-// ── Search ────────────────────────────────────────────────────────
+        document.getElementById('searchInput').oninput = () => renderConvList(conversations);
 
-document.getElementById('searchInput').oninput = () => renderConvList(conversations);
+        // ── Polling: refresh conversation list every 5s ───────────────────
 
-// ── Polling: refresh conversation list every 5s ───────────────────
+        setInterval(loadConversations, 5000);
 
-setInterval(loadConversations, 5000);
+        // ── Init ──────────────────────────────────────────────────────────
 
-// ── Init ──────────────────────────────────────────────────────────
-
-loadConversations();
-</script>
+        loadConversations();
+    </script>
 </body>
+
 </html>

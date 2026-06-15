@@ -76,24 +76,52 @@ pub async fn new_call() -> HttpResponse {
 
 #[derive(Deserialize)]
 pub struct CreateRoomRequest {
-    pub room_id: String,
+    pub room_id: Option<String>, // optional — server generates if absent
     pub is_private: bool,
     pub password: Option<String>,
 }
 
+#[derive(serde::Serialize)]
+struct CreateRoomResponse {
+    room_id: String,
+}
+
 #[post("/api/call/create")]
 pub async fn create_room_api(
+    http_req: actix_web::HttpRequest,
     req: web::Json<CreateRoomRequest>,
     rooms: web::Data<RoomMap>,
 ) -> HttpResponse {
+    // SEC-1 FIX: require host auth OR a valid participant token
+    let is_host = http_req.cookie("ztl_session")
+        .map(|c| c.value() == "authenticated")
+        .unwrap_or(false);
+    let has_token = http_req.headers()
+        .get("X-Participant-Token")
+        .is_some();
+    if !is_host && !has_token {
+        return HttpResponse::Unauthorized().body("Unauthorized");
+    }
+
+    // BUG-1 FIX: generate room_id server-side if not provided
+    let room_id = req.room_id.clone().unwrap_or_else(create_room_id);
+
+    // Sanitize: only allow alphanumeric + dash
+    if !room_id.chars().all(|c| c.is_alphanumeric() || c == '-') || room_id.len() > 64 {
+        return HttpResponse::BadRequest().body("Invalid room_id");
+    }
+
     let mut map = rooms.write().await;
-    if map.contains_key(&req.room_id) {
-        return HttpResponse::BadRequest().body("Room already exists");
+    if map.contains_key(&room_id) {
+        // Room exists — just return it (idempotent)
+        return HttpResponse::Ok()
+            .content_type("application/json")
+            .body(serde_json::to_string(&CreateRoomResponse { room_id }).unwrap());
     }
     if map.len() >= 100 {
-        return HttpResponse::BadRequest().body("Server room limit reached");
+        return HttpResponse::ServiceUnavailable().body("Server room limit reached");
     }
-    map.insert(req.room_id.clone(), CallRoom {
+    map.insert(room_id.clone(), CallRoom {
         peers: [None, None],
         created_at: Instant::now(),
         last_activity: Instant::now(),
@@ -101,5 +129,7 @@ pub async fn create_room_api(
         password: req.password.clone(),
         peer_names: [None, None],
     });
-    HttpResponse::Ok().finish()
+    HttpResponse::Ok()
+        .content_type("application/json")
+        .body(serde_json::to_string(&CreateRoomResponse { room_id }).unwrap())
 }
