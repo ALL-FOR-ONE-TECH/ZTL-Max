@@ -3,7 +3,7 @@
 
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-visual">
     <title>Z Stealth Messenger — Secure Chat Viewer & Builder</title>
 
     <!-- Fonts -->
@@ -115,6 +115,9 @@
             transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
             text-decoration: none;
             border: none;
+            min-height: 44px;
+            touch-action: manipulation;
+            -webkit-tap-highlight-color: transparent;
         }
 
         .btn-secondary {
@@ -498,7 +501,9 @@
             border-radius: 0.5rem;
             border: 1px solid rgba(255, 255, 255, 0.08);
             margin-top: 0.4rem;
-            min-width: 250px;
+            min-width: 0; /* allow shrinking on narrow phones */
+            width: 100%;
+            max-width: 340px;
         }
 
         .audio-ctrl-btn {
@@ -847,11 +852,15 @@
 
         /* ── Mobile improvements ── */
         @media (max-width: 768px) {
-            header { padding: 0.6rem 1rem; }
+            header {
+                padding: 0.6rem 1rem;
+                padding-left: max(1rem, env(safe-area-inset-left));
+                padding-right: max(1rem, env(safe-area-inset-right));
+            }
             header h1 { font-size: 0.95rem; }
             .logo-badge { display: none; }
 
-            /* Use dynamic viewport height so keyboard doesn't cover input */
+            /* Dynamic viewport height so keyboard resize works */
             body { min-height: 100dvh; }
 
             .chat-display-panel { height: 100dvh !important; }
@@ -862,20 +871,71 @@
 
             /* Input bar — always above keyboard */
             #viewerInputBar {
-                margin: 0 0.5rem 0.5rem !important;
+                margin: 0 0.5rem !important;
+                margin-bottom: max(0.5rem, env(safe-area-inset-bottom)) !important;
                 position: sticky;
                 bottom: 0;
             }
 
-            #viewerInputBar textarea {
-                font-size: 16px !important; /* prevents iOS auto-zoom */
+            /* Prevent iOS auto-zoom on all inputs/textareas */
+            #viewerInputBar textarea,
+            .form-input,
+            input[type="text"],
+            input[type="password"] {
+                font-size: 16px !important;
             }
 
-            /* Bigger tap targets for message actions */
+            /* Bigger tap targets for messages */
             .message-bubble { max-width: 92% !important; }
+
+            /* Audio player fills width on mobile */
+            .custom-audio-player { max-width: 100% !important; }
 
             /* Header call button responsive */
             #startCallBtn span { display: none; }
+
+            /* All header buttons: minimum tap target */
+            .nav-actions .btn {
+                min-height: 44px;
+                min-width: 44px;
+                padding: 0.5rem 0.75rem;
+            }
+
+            /* Modal card full-width on mobile */
+            .modal-card {
+                max-width: calc(100vw - 2rem);
+                padding: 1.5rem;
+            }
+
+            /* Toast: respect safe-area bottom */
+            .toast {
+                bottom: max(1rem, env(safe-area-inset-bottom));
+                right: 1rem;
+                left: 1rem;
+                text-align: center;
+                justify-content: center;
+            }
+
+            /* Builder mode stacks on mobile */
+            .builder-mode {
+                grid-template-columns: 1fr !important;
+            }
+
+            .config-sidebar {
+                max-height: 40vh !important;
+            }
+        }
+
+        /* Keyboard navigation focus styles */
+        .btn:focus-visible,
+        .chat-input-textarea:focus-visible,
+        .audio-ctrl-btn:focus-visible {
+            outline: 2px solid var(--accent-cyan);
+            outline-offset: 2px;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
         }
     </style>
 </head>
@@ -1000,6 +1060,12 @@
         let objectUrlCache = {};
         let saveDebounceTimer = null;
 
+        // PERF-3: Adaptive polling — starts at 700ms, backs off to 10s on errors
+        let _pollCurrentInterval = 700;
+        const _POLL_MIN = 700;
+        const _POLL_MAX = 10000;
+        let _pollActive = false;
+
         // --- Identity System (BUG-6 FIX) ---
         // myIdentity = the name THIS user sends messages as — locked at join time
         // For host: senders[0]. For guest: their display_name from the invite token.
@@ -1028,19 +1094,36 @@
             objectUrlCache = {};
         }
 
+        // PERF-3 FIX: Adaptive poll loop with exponential backoff
+        async function _pollLoop() {
+            while (_pollActive) {
+                try {
+                    await pollForUpdates();
+                    // Success: reset to fast interval
+                    _pollCurrentInterval = _POLL_MIN;
+                } catch (e) {
+                    // Error: double the interval (exponential backoff)
+                    _pollCurrentInterval = Math.min(_pollCurrentInterval * 2, _POLL_MAX);
+                    console.warn(`Poll error — backing off to ${_pollCurrentInterval}ms:`, e.message);
+                }
+                // Wait current interval before next poll
+                await new Promise(r => setTimeout(r, _pollCurrentInterval));
+            }
+        }
+
         function startPolling() {
-            if (!pollIntervalId && isViewerMode && savedPasswordInMemory && myConversationId) {
-                // BUG-3 FIX: poll /api/chat/check (size-based) instead of Last-Modified
-            pollIntervalId = setInterval(pollForUpdates, 700);
-                console.log("Sync polling started (500ms size-based)");
+            if (!_pollActive && isViewerMode && savedPasswordInMemory && myConversationId) {
+                _pollActive = true;
+                _pollCurrentInterval = _POLL_MIN;
+                _pollLoop();
+                console.log("Adaptive polling started (700ms base)");
             }
         }
 
         function stopPolling() {
-            if (pollIntervalId) {
-                clearInterval(pollIntervalId);
-                pollIntervalId = null;
-                console.log("Sync polling stopped");
+            if (_pollActive) {
+                _pollActive = false;
+                console.log("Adaptive polling stopped");
             }
         }
 
@@ -1054,6 +1137,7 @@
                 }
             }
         });
+
 
         // Senders color schemes (derived from name hash)
         function getSenderColor(name) {
@@ -2566,66 +2650,93 @@
             }
         }
 
-        // Render decrypted messages in viewer mode
+        // PERF-4 FIX: track rendered count for incremental appending
+        let _renderedMsgCount = 0;
+
+        // Build a single message DOM row (shared by full render + incremental append)
+        function _buildMsgRow(msg) {
+            const row = document.createElement('div');
+            const effectiveMe = myIdentity || senders[0];
+            const isOutgoing = msg.sender === effectiveMe;
+            row.className = `message-row ${isOutgoing ? 'outgoing' : 'incoming'}`;
+            row.dataset.msgId = msg.id;
+
+            const initials = msg.sender.substring(0, 2).toUpperCase();
+            const color = getSenderColor(msg.sender);
+
+            let mediaHtml = '';
+            if (msg.type === 'image') {
+                const blob = mediaFiles[msg.content];
+                const url = blob ? getOrCreateObjectUrl(msg.content, blob) : '';
+                mediaHtml = `<div class="message-media"><img src="${url}" alt="Decrypted Image" onclick="openLightbox('${url}')"></div>`;
+            } else if (msg.type === 'audio') {
+                const blob = mediaFiles[msg.content];
+                const url = blob ? getOrCreateObjectUrl(msg.content, blob) : '';
+                mediaHtml = renderAudioPlayerHtml(msg.id, url);
+            }
+
+            const contentHtml = msg.type === 'text'
+                ? `<div class="message-content">${escapeHtml(msg.content)}</div>`
+                : (msg.caption ? `<div class="message-content">${escapeHtml(msg.caption)}</div>` : '');
+
+            row.innerHTML = `
+                <div class="avatar" style="background: ${color.bg}; --avatar-glow: ${color.glow}">${escapeHtml(initials)}</div>
+                <div class="message-bubble">
+                    <div class="message-sender">${escapeHtml(msg.sender)}</div>
+                    ${mediaHtml}
+                    ${contentHtml}
+                    <div class="message-timestamp">${new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
+                </div>
+            `;
+            return row;
+        }
+
+        // Full render (initial load or explicit refresh)
         function renderViewerMessages() {
             const container = document.getElementById('viewerMessagesContainer');
             container.innerHTML = '';
+            _renderedMsgCount = 0;
 
             if (messages.length === 0) {
-                container.innerHTML = `
-                    <div style="margin: auto; text-align: center; color: var(--text-secondary);">
-                        <p>No messages found inside this secure log.</p>
-                    </div>
-                `;
+                container.innerHTML = `<div style="margin: auto; text-align: center; color: var(--text-secondary);"><p>No messages found inside this secure log.</p></div>`;
                 return;
             }
 
             messages.forEach((msg) => {
-                const row = document.createElement('div');
-                // BUG-2 FIX: direction based on myIdentity (locked at join), not always senders[0]
-                const effectiveMe = myIdentity || senders[0];
-                const isOutgoing = msg.sender === effectiveMe;
-                row.className = `message-row ${isOutgoing ? 'outgoing' : 'incoming'}`;
-
-                const initials = msg.sender.substring(0, 2).toUpperCase();
-                const color = getSenderColor(msg.sender);
-
-                let mediaHtml = '';
-                if (msg.type === 'image') {
-                    const blob = mediaFiles[msg.content];
-                    const url = blob ? getOrCreateObjectUrl(msg.content, blob) : '';
-                    mediaHtml = `
-                        <div class="message-media">
-                            <img src="${url}" alt="Decrypted Image" onclick="openLightbox('${url}')">
-                        </div>
-                    `;
-                } else if (msg.type === 'audio') {
-                    const blob = mediaFiles[msg.content];
-                    const url = blob ? getOrCreateObjectUrl(msg.content, blob) : '';
-                    mediaHtml = renderAudioPlayerHtml(msg.id, url);
-                }
-
-                const contentHtml = msg.type === 'text'
-                    ? `<div class="message-content">${escapeHtml(msg.content)}</div>`
-                    : (msg.caption ? `<div class="message-content">${escapeHtml(msg.caption)}</div>` : '');
-
-                row.innerHTML = `
-                    <div class="avatar" style="background: ${color.bg}; --avatar-glow: ${color.glow}">${initials}</div>
-                    <div class="message-bubble">
-                        <div class="message-sender">${msg.sender}</div>
-                        ${mediaHtml}
-                        ${contentHtml}
-                        <div class="message-timestamp">${new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
-                    </div>
-                `;
-
+                const row = _buildMsgRow(msg);
                 container.appendChild(row);
-                if (msg.type === 'audio') {
-                    initAudioPlayerEvents(msg.id);
-                }
+                if (msg.type === 'audio') initAudioPlayerEvents(msg.id);
             });
-
+            _renderedMsgCount = messages.length;
             container.scrollTop = container.scrollHeight;
+        }
+
+        // PERF-4: Incremental append — only renders messages not yet in DOM
+        function appendNewViewerMessages() {
+            const container = document.getElementById('viewerMessagesContainer');
+            if (!container) return;
+            // Remove "no messages" placeholder if present
+            if (_renderedMsgCount === 0 && messages.length > 0) {
+                container.innerHTML = '';
+            }
+            const newMsgs = messages.slice(_renderedMsgCount);
+            if (newMsgs.length === 0) return;
+            const wasAtBottom = container.scrollHeight - container.scrollTop - container.clientHeight < 80;
+            newMsgs.forEach((msg) => {
+                const row = _buildMsgRow(msg);
+                // Animate in new messages
+                row.style.opacity = '0';
+                row.style.transform = 'translateY(8px)';
+                container.appendChild(row);
+                if (msg.type === 'audio') initAudioPlayerEvents(msg.id);
+                requestAnimationFrame(() => {
+                    row.style.transition = 'opacity 0.2s, transform 0.2s';
+                    row.style.opacity = '1';
+                    row.style.transform = 'translateY(0)';
+                });
+            });
+            _renderedMsgCount = messages.length;
+            if (wasAtBottom) container.scrollTop = container.scrollHeight;
         }
 
         // ─── Shared container builder (BUG-7 FIX: extracted from 3 duplicate copies) ──
@@ -2745,9 +2856,10 @@
                     }
                 }
 
-                renderViewerMessages();
-                updateViewerMetaText();
+                // PERF-4 FIX: Only append new messages, don't re-render entire list
                 if (messages.length > oldMessagesLen) {
+                    appendNewViewerMessages();
+                    updateViewerMetaText();
                     showToast(`${messages.length - oldMessagesLen} new message(s)!`);
                 }
             } catch (e) {

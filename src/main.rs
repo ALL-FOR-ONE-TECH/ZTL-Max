@@ -1,5 +1,6 @@
-// Hide console window on Windows - runs completely invisible in background
+// Force rebuild for template updates
 #![windows_subsystem = "windows"]
+
 
 //! # ZTL (Zero Time Link) - The Heart of the Operation
 //!
@@ -410,7 +411,12 @@ function storeRedirect(tok, conv_id, url) {
             .app_data(room_map_data.clone())
             .app_data(emergency_controls_data.clone())
             .wrap(middleware::Logger::default())
-            .wrap(middleware::DefaultHeaders::new().add(("X-Frame-Options", "SAMEORIGIN")))
+            .wrap(middleware::DefaultHeaders::new()
+                .add(("X-Frame-Options", "SAMEORIGIN"))
+                .add(("X-Content-Type-Options", "nosniff"))
+                .add(("Referrer-Policy", "no-referrer"))
+                .add(("Permissions-Policy", "camera=(), microphone=(), geolocation=()"))
+            )
             .service(
                 web::resource("/login")
                     .route(web::get().to(login_page))

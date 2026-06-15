@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
     <title>Z Stealth - File Explorer</title>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='%236D28D9' d='M20,18H4V8H20M20,6H12L10,4H4C2.89,4 2,4.89 2,6V18A2,2 0 0,0 4,20H20A2,2 0 0,0 22,18V8C22,6.89 21.1,6 20,6Z'/></svg>">
@@ -218,6 +218,32 @@
             gap: 1.75rem;
             align-items: center;
         }
+
+        /* ── Hamburger Menu (mobile) ── */
+        .hamburger-btn {
+            display: none;
+            background: transparent;
+            border: 1px solid var(--border-color);
+            border-radius: 0.5rem;
+            color: var(--text-secondary);
+            cursor: pointer;
+            width: 44px;
+            height: 44px;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.1rem;
+            touch-action: manipulation;
+            -webkit-tap-highlight-color: transparent;
+            transition: all 0.2s;
+        }
+        .hamburger-btn:hover, .hamburger-btn:focus-visible {
+            background: rgba(109,40,217,0.15);
+            border-color: var(--primary-color);
+            color: var(--primary-color);
+        }
+        .navbar-links.mobile-open {
+            display: flex !important;
+        }
         
         .navbar-link {
             color: var(--text-secondary);
@@ -228,6 +254,13 @@
             padding: 0.75rem 1rem;
             border-radius: 0.75rem;
             position: relative;
+            /* Accessibility: minimum 44px touch target */
+            min-height: 44px;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            touch-action: manipulation;
+            -webkit-tap-highlight-color: transparent;
         }
 
         .btn-logout {
@@ -341,67 +374,72 @@
         @media (max-width: 768px) {
             .container {
                 padding: 1rem;
+                padding-left: max(1rem, env(safe-area-inset-left));
+                padding-right: max(1rem, env(safe-area-inset-right));
             }
 
             .navbar {
                 padding: 0.75rem 1rem;
+                padding-left: max(1rem, env(safe-area-inset-left));
+                padding-right: max(1rem, env(safe-area-inset-right));
                 flex-wrap: wrap;
-                gap: 0.75rem;
+                gap: 0.5rem;
                 justify-content: space-between;
             }
-            
-            .navbar-brand {
-                order: 1;
+
+            /* Show hamburger, hide full nav links */
+            .hamburger-btn { display: flex; order: 2; }
+
+            .navbar-brand { order: 1; }
+
+            /* Mobile nav: vertical dropdown */
+            .navbar-links {
+                display: none;
+                order: 3;
+                width: 100%;
+                flex-direction: column;
+                gap: 0.25rem;
+                background: var(--card-background);
+                border: 1px solid var(--border-color);
+                border-radius: 0.75rem;
+                padding: 0.5rem;
+                margin-top: 0.25rem;
             }
 
-            .navbar-links {
-                order: 2;
-                gap: 0.5rem;
-            }
-            
             .navbar-link {
-                padding: 0.4rem 0.6rem;
-                font-size: 0.875rem;
+                padding: 0.65rem 0.85rem;
+                font-size: 0.9rem;
+                width: 100%;
+                min-height: 48px;
+                border-radius: 0.5rem;
             }
 
             .nav-controls {
-                order: 3;
+                order: 4;
                 width: 100%;
                 justify-content: center;
                 margin-top: 0.25rem;
             }
-            
-            .navbar-title {
-                font-size: 1.25rem;
-            }
-            
+
+            .navbar-title { font-size: 1.25rem; }
+
             .header {
-                padding: 2rem;
+                padding: 1.5rem;
                 flex-direction: column;
                 align-items: flex-start;
-                gap: 1.5rem;
+                gap: 1rem;
             }
-            
+
             .header-content {
                 width: 100%;
                 flex-direction: row;
-            align-items: center; 
+                align-items: center;
                 gap: 1rem;
             }
-            
-            .logo {
-                width: 48px;
-                height: 48px;
-                padding: 0.75rem;
-            }
-            
-            .title {
-                font-size: 1.75rem;
-            }
-            
-            .subtitle {
-            font-size: 1rem;
-            }
+
+            .logo { width: 48px; height: 48px; padding: 0.75rem; }
+            .title { font-size: 1.75rem; }
+            .subtitle { font-size: 1rem; }
         }
 
         @media (max-width: 480px) {
@@ -2084,10 +2122,14 @@
             </div>
 
             <!-- Navbar Right Section: Navigation Links & Logout -->
-            <div class="navbar-links">
-                <a href="/call/new" class="navbar-link" target="_blank" title="Start a secure audio/video call"><i class="fas fa-phone"></i> Call</a>
-                <a href="/chat" class="navbar-link" title="Secure Encrypted Messaging — WhatsApp style"><i class="fas fa-comment-dots"></i> Messages</a>
-                <a href="/?p=/" class="navbar-link active">Files</a>
+            <!-- Hamburger button (mobile only) -->
+            <button class="hamburger-btn" id="hamburgerBtn" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="navbarLinks">
+                <i class="fas fa-bars" aria-hidden="true"></i>
+            </button>
+            <div class="navbar-links" id="navbarLinks" role="navigation" aria-label="Main navigation">
+                <a href="/call/new" class="navbar-link" target="_blank" title="Start a secure audio/video call" rel="noopener"><i class="fas fa-phone" aria-hidden="true"></i> Call</a>
+                <a href="/chat" class="navbar-link" title="Secure Encrypted Messaging — WhatsApp style"><i class="fas fa-comment-dots" aria-hidden="true"></i> Messages</a>
+                <a href="/?p=/" class="navbar-link active" aria-current="page">Files</a>
                 <a href="/admin/shares" class="navbar-link">Shares</a>
                 <button onclick="logout()" class="navbar-link btn-logout">Logout</button>
             </div>
@@ -3128,6 +3170,38 @@
                     startShootingStars();
                 }
             });
+
+            // ── Hamburger menu toggle (mobile) ────────────────────────────
+            const hamburgerBtn = document.getElementById('hamburgerBtn');
+            const navbarLinks  = document.getElementById('navbarLinks');
+
+            if (hamburgerBtn && navbarLinks) {
+                hamburgerBtn.addEventListener('click', function(e) {
+                    e.stopPropagation();
+                    const isOpen = navbarLinks.classList.toggle('mobile-open');
+                    hamburgerBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+                    hamburgerBtn.querySelector('i').className = isOpen ? 'fas fa-times' : 'fas fa-bars';
+                });
+
+                // Close on outside click
+                document.addEventListener('click', function(e) {
+                    if (!e.target.closest('.navbar-links') && !e.target.closest('.hamburger-btn')) {
+                        navbarLinks.classList.remove('mobile-open');
+                        hamburgerBtn.setAttribute('aria-expanded', 'false');
+                        hamburgerBtn.querySelector('i').className = 'fas fa-bars';
+                    }
+                });
+
+                // Close on Escape key
+                document.addEventListener('keydown', function(e) {
+                    if (e.key === 'Escape' && navbarLinks.classList.contains('mobile-open')) {
+                        navbarLinks.classList.remove('mobile-open');
+                        hamburgerBtn.setAttribute('aria-expanded', 'false');
+                        hamburgerBtn.querySelector('i').className = 'fas fa-bars';
+                        hamburgerBtn.focus();
+                    }
+                });
+            }
         });
     </script>
 </body>

@@ -395,6 +395,14 @@ pub async fn inbox_page(req: HttpRequest) -> impl Responder {
     }
 }
 
+/// Inbox redirect — redirects legacy /inbox URL to /chat
+#[get("/inbox")]
+pub async fn inbox_redirect() -> impl Responder {
+    HttpResponse::Found()
+        .append_header(("Location", "/chat"))
+        .finish()
+}
+
 /// Guest join — opened via invite link, no auth cookie required
 #[get("/chat/join")]
 pub async fn chat_join_page() -> impl Responder {
@@ -1103,6 +1111,9 @@ pub async fn unlock_invite_api(
             invite.locked = false;
             invite.locked_identity = None;
             save_store(&store);
+            // BUG-4 FIX: also remove from in-memory token map so unlock is instant
+            let state = get_messenger_state();
+            state.participant_tokens.write().await.remove(&body.token);
             log::info!("Unlocked invite token {}", &body.token);
             HttpResponse::Ok().body("Unlocked")
         }

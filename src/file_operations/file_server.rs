@@ -1498,6 +1498,32 @@ fn render_drive_browser(drives: &[DriveInfo]) -> String {
             gap: 1.75rem;
             align-items: center;
         }}
+
+        /* ── Hamburger Menu (mobile) ── */
+        .hamburger-btn {{
+            display: none;
+            background: transparent;
+            border: 1px solid var(--border-color);
+            border-radius: 0.5rem;
+            color: var(--text-secondary);
+            cursor: pointer;
+            width: 44px;
+            height: 44px;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.1rem;
+            touch-action: manipulation;
+            -webkit-tap-highlight-color: transparent;
+            transition: all 0.2s;
+        }}
+        .hamburger-btn:hover, .hamburger-btn:focus-visible {{
+            background: rgba(109,40,217,0.15);
+            border-color: var(--primary-color);
+            color: var(--primary-color);
+        }}
+        .navbar-links.mobile-open {{
+            display: flex !important;
+        }}
         
         .navbar-link {{
             color: var(--text-secondary);
@@ -1508,6 +1534,13 @@ fn render_drive_browser(drives: &[DriveInfo]) -> String {
             padding: 0.75rem 1rem;
             border-radius: 0.75rem;
             position: relative;
+            /* Accessibility: minimum 44px touch target */
+            min-height: 44px;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            touch-action: manipulation;
+            -webkit-tap-highlight-color: transparent;
         }}
 
         .btn-logout {{
@@ -1549,22 +1582,37 @@ fn render_drive_browser(drives: &[DriveInfo]) -> String {
                 justify-content: space-between;
             }}
             
+            /* Show hamburger, hide full nav links */
+            .hamburger-btn {{ display: flex; order: 2; }}
+
             .navbar-brand {{
                 order: 1;
             }}
 
+            /* Mobile nav: vertical dropdown */
             .navbar-links {{
-                order: 2;
-                gap: 0.5rem;
+                display: none;
+                order: 3;
+                width: 100%;
+                flex-direction: column;
+                gap: 0.25rem;
+                background: var(--card-background);
+                border: 1px solid var(--border-color);
+                border-radius: 0.75rem;
+                padding: 0.5rem;
+                margin-top: 0.25rem;
             }}
             
             .navbar-link {{
-                padding: 0.4rem 0.6rem;
-                font-size: 0.875rem;
+                padding: 0.65rem 0.85rem;
+                font-size: 0.9rem;
+                width: 100%;
+                min-height: 48px;
+                border-radius: 0.5rem;
             }}
 
             .nav-controls {{
-                order: 3;
+                order: 4;
                 width: 100%;
                 justify-content: center;
                 margin-top: 0.25rem;
@@ -1627,7 +1675,11 @@ fn render_drive_browser(drives: &[DriveInfo]) -> String {
             </div>
 
             <!-- Navbar Right Section: Navigation Links & Logout -->
-            <div class="navbar-links">
+            <!-- Hamburger button (mobile only) -->
+            <button class="hamburger-btn" id="hamburgerBtn" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="navbarLinks">
+                <i class="fas fa-bars" aria-hidden="true"></i>
+            </button>
+            <div class="navbar-links" id="navbarLinks" role="navigation" aria-label="Main navigation">
                 <a href="/call/new" class="navbar-link" target="_blank" title="Start a secure audio/video call"><i class="fas fa-phone"></i> Call</a>
                 <a href="/chat" class="navbar-link" title="Secure Encrypted Messaging — WhatsApp style"><i class="fas fa-comment-dots"></i> Messages</a>
                 <a href="/?p=/" class="navbar-link active">Files</a>
@@ -1674,6 +1726,32 @@ fn render_drive_browser(drives: &[DriveInfo]) -> String {
                     window.history.forward();
                 }});
             }}
+            
+            // Hamburger menu toggle
+            var hamburgerBtn = document.getElementById('hamburgerBtn');
+            var navbarLinks = document.getElementById('navbarLinks');
+            
+            if (hamburgerBtn && navbarLinks) {{
+                hamburgerBtn.addEventListener('click', function(e) {{
+                    e.stopPropagation();
+                    var isOpen = navbarLinks.classList.contains('mobile-open');
+                    if (isOpen) {{
+                        navbarLinks.classList.remove('mobile-open');
+                        hamburgerBtn.setAttribute('aria-expanded', 'false');
+                    }} else {{
+                        navbarLinks.classList.add('mobile-open');
+                        hamburgerBtn.setAttribute('aria-expanded', 'true');
+                    }}
+                }});
+                
+                // Close menu when clicking outside
+                document.addEventListener('click', function(e) {{
+                    if (navbarLinks.classList.contains('mobile-open') && !navbarLinks.contains(e.target) && e.target !== hamburgerBtn) {{
+                        navbarLinks.classList.remove('mobile-open');
+                        hamburgerBtn.setAttribute('aria-expanded', 'false');
+                    }}
+                }});
+            }}
         }});
         window.logout = function() {{
             document.cookie = "ztl_session=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;";
@@ -1684,6 +1762,7 @@ fn render_drive_browser(drives: &[DriveInfo]) -> String {
 </html>
     "#, drives.len(), drives_html)
 }
+
 
 
 // Function to render the directory template (manually since we're using a modified version of Askama)
