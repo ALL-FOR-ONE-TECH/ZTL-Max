@@ -491,9 +491,9 @@ function storeRedirect(tok, conv_id, url) {
                 .add(("X-Frame-Options", "SAMEORIGIN"))
                 .add(("X-Content-Type-Options", "nosniff"))
                 .add(("Referrer-Policy", "no-referrer"))
-                // camera + microphone allowed so WebRTC getUserMedia() works for calls
-                // geolocation still blocked
-                .add(("Permissions-Policy", "geolocation=()"))
+                // camera + microphone + display-capture: allowed for self origin
+                // geolocation: blocked
+                .add(("Permissions-Policy", "camera=(self), microphone=(self), display-capture=(self), geolocation=()"))
             )
             .service(
                 web::resource("/login")

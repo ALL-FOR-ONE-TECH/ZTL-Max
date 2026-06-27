@@ -1266,20 +1266,26 @@ pub async fn upload_attachment_api(
 pub struct AttachmentQuery {
     pub conv: String,
     pub file: String,
+    /// Optional participant token as URL query param — allows direct browser links
+    /// (e.g. PDF viewer, download) without needing X-Participant-Token header
+    pub tok: Option<String>,
 }
 
-/// GET /api/chat/attachment?conv=<conv_id>&file=<filename>
-/// Serve a stored attachment. Auth: host cookie OR participant token.
+/// GET /api/chat/attachment?conv=<conv_id>&file=<filename>[&tok=<participant_token>]
+/// Serve a stored attachment.
+/// Auth: host session cookie OR X-Participant-Token header OR ?tok= query param
+/// The ?tok= param lets guests open PDFs/images directly in the browser without JS fetch.
 #[get("/api/chat/attachment")]
 pub async fn serve_attachment_api(
     req: HttpRequest,
     query: web::Query<AttachmentQuery>,
 ) -> impl Responder {
-    // Auth
+    // Collect token: header wins, then query param
     let token_header = req.headers()
         .get("X-Participant-Token")
         .and_then(|v| v.to_str().ok())
-        .map(|s| s.to_string());
+        .map(|s| s.to_string())
+        .or_else(|| query.tok.clone());
 
     let authorized = is_authenticated(&req) || {
         if let Some(ref token) = token_header {
@@ -1290,7 +1296,7 @@ pub async fn serve_attachment_api(
         } else { false }
     };
     if !authorized {
-        return HttpResponse::Unauthorized().body("Unauthorized");
+        return HttpResponse::Unauthorized().body("Unauthorized — add ?tok=<your_token> to the URL");
     }
 
     let safe_file = sanitize_filename::sanitize(&query.file);
@@ -1304,9 +1310,22 @@ pub async fn serve_attachment_api(
             let mime = mime_guess::from_path(&safe_file)
                 .first_or_octet_stream()
                 .to_string();
+
+            // PDF and images open inline; everything else downloads
+            let is_inline = mime.starts_with("image/")
+                || mime == "application/pdf"
+                || mime.starts_with("text/");
+            let disposition = if is_inline {
+                format!("inline; filename=\"{safe_file}\"")
+            } else {
+                format!("attachment; filename=\"{safe_file}\"")
+            };
+
             HttpResponse::Ok()
                 .content_type(mime)
+                .append_header(("Content-Disposition", disposition))
                 .append_header(("Cache-Control", "private, max-age=86400"))
+                .append_header(("X-Content-Type-Options", "nosniff"))
                 .body(data)
         }
         Err(_) => HttpResponse::NotFound().body("Attachment not found"),

@@ -2788,35 +2788,45 @@
 
             // ── Media / attachment ──
             let mediaHtml = '';
+            // Helper: append ?tok= to server attachment URLs for guest access
+            function attUrl(url) {
+                if (!url.startsWith('/api/')) return url;
+                return myParticipantToken ? `${url}&tok=${encodeURIComponent(myParticipantToken)}` : url;
+            }
             if (msg.type === 'image') {
                 // Server-hosted (new) or blob (legacy)
-                const src = msg.content.startsWith('/api/') ? msg.content : (()=>{ const b = mediaFiles[msg.content]; return b ? getOrCreateObjectUrl(msg.content, b) : ''; })();
-                const authSrc = src.startsWith('/api/') && myParticipantToken
-                    ? src  // served with X-Participant-Token via fetch; use object URL
-                    : src;
-                if (src.startsWith('/api/')) {
-                    // Fetch with auth and create object URL once
+                if (msg.content.startsWith('/api/')) {
+                    // Fetch with auth header → blob URL for inline display (keeps image private)
                     mediaHtml = `<div class="message-media" id="media_${msg.id}"><div style="color:#94a3b8;font-size:0.82rem;"><i class="fa-solid fa-spinner fa-spin"></i> Loading image...</div></div>`;
-                    // Async load after row is inserted
                     setTimeout(() => loadServerImage(msg.id, msg.content), 0);
                 } else {
+                    const b = mediaFiles[msg.content];
+                    const src = b ? getOrCreateObjectUrl(msg.content, b) : '';
                     mediaHtml = `<div class="message-media"><img src="${src}" alt="Image" onclick="openLightbox('${src}')" style="max-width:280px;max-height:220px;border-radius:8px;cursor:pointer;"></div>`;
                 }
             } else if (msg.type === 'audio') {
                 if (msg.content.startsWith('/api/')) {
-                    mediaHtml = `<div id="media_${msg.id}" style="margin:0.35rem 0;"><audio controls src="${msg.content}" style="width:100%;max-width:280px;height:36px;"></audio></div>`;
+                    // Audio with ?tok= in src so browser can load it directly
+                    mediaHtml = `<div id="media_${msg.id}" style="margin:0.35rem 0;"><audio controls src="${attUrl(msg.content)}" style="width:100%;max-width:280px;height:36px;"></audio></div>`;
                 } else {
                     const blob = mediaFiles[msg.content];
                     const url = blob ? getOrCreateObjectUrl(msg.content, blob) : '';
                     mediaHtml = renderAudioPlayerHtml(msg.id, url);
                 }
             } else if (msg.type === 'video') {
-                mediaHtml = `<div class="message-media"><video controls src="${msg.content}" style="max-width:280px;max-height:200px;border-radius:8px;"></video></div>`;
+                // Video with ?tok= in src
+                mediaHtml = `<div class="message-media"><video controls src="${attUrl(msg.content)}" style="max-width:280px;max-height:200px;border-radius:8px;"></video></div>`;
             } else if (msg.type === 'doc') {
                 const isPdf = (msg.attachMime||'').includes('pdf');
                 const icon = isPdf ? 'fa-file-pdf' : 'fa-file';
-                const color2 = isPdf ? '#f59e0b' : '#94a3b8';
-                mediaHtml = `<div style="display:flex;align-items:center;gap:0.6rem;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.08);border-radius:8px;padding:0.5rem 0.75rem;margin:0.3rem 0;"><i class="fa-solid ${icon}" style="font-size:1.5rem;color:${color2};"></i><div><div style="font-size:0.85rem;font-weight:500;">${escapeHtml(msg.attachName||'Document')}</div><a href="${msg.content}" target="_blank" style="font-size:0.75rem;color:#7c3aed;">Download / Open</a></div></div>`;
+                const iconColor = isPdf ? '#f59e0b' : '#94a3b8';
+                const fileUrl = attUrl(msg.content);
+                const dlUrl = fileUrl; // download link (browser handles Content-Disposition: attachment)
+                // PDF: show inline viewer button that opens an in-page overlay (no leaving the app)
+                const openBtn = isPdf
+                    ? `<button onclick="openDocViewer('${fileUrl}')" style="font-size:0.75rem;color:#7c3aed;background:none;border:none;cursor:pointer;padding:0;text-decoration:underline;">View PDF</button>`
+                    : `<button onclick="openDocViewer('${fileUrl}')" style="font-size:0.75rem;color:#7c3aed;background:none;border:none;cursor:pointer;padding:0;text-decoration:underline;">View</button>`;
+                mediaHtml = `<div style="display:flex;align-items:center;gap:0.6rem;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.08);border-radius:8px;padding:0.5rem 0.75rem;margin:0.3rem 0;"><i class="fa-solid ${icon}" style="font-size:1.5rem;color:${iconColor};"></i><div><div style="font-size:0.85rem;font-weight:500;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(msg.attachName||'Document')}</div><div style="display:flex;gap:0.6rem;margin-top:2px;">${openBtn}<a href="${dlUrl}" download style="font-size:0.75rem;color:#94a3b8;text-decoration:underline;">Download</a></div></div></div>`;
             }
 
             const contentHtml = msg.type === 'text'
@@ -2853,12 +2863,14 @@
             return row;
         }
 
-        // Load server-hosted image with auth header, create blob URL
+        // Load server-hosted image with auth → blob URL (keeps image within the app)
         async function loadServerImage(msgId, url) {
             try {
                 const headers = {};
                 if (myParticipantToken) headers['X-Participant-Token'] = myParticipantToken;
-                const res = await fetch(url, { headers });
+                // Also add ?tok= so the URL itself is shareable
+                const fetchUrl = myParticipantToken ? `${url}&tok=${encodeURIComponent(myParticipantToken)}` : url;
+                const res = await fetch(fetchUrl, { headers });
                 if (!res.ok) return;
                 const blob = await res.blob();
                 const blobUrl = URL.createObjectURL(blob);
@@ -2866,6 +2878,33 @@
                 if (el) el.innerHTML = `<img src="${blobUrl}" alt="Image" onclick="openLightbox('${blobUrl}')" style="max-width:280px;max-height:220px;border-radius:8px;cursor:pointer;">`;
             } catch (e) { /* silent */ }
         }
+
+        // ── In-page doc/PDF viewer overlay (no leaving the system) ────────────
+        window.openDocViewer = function(url) {
+            // Check if overlay already exists
+            let overlay = document.getElementById('ztl-doc-viewer-overlay');
+            if (!overlay) {
+                overlay = document.createElement('div');
+                overlay.id = 'ztl-doc-viewer-overlay';
+                overlay.style.cssText = 'position:fixed;inset:0;z-index:9000;background:rgba(6,7,19,0.96);display:flex;flex-direction:column;';
+                overlay.innerHTML = `
+                    <div style="display:flex;align-items:center;justify-content:space-between;padding:0.75rem 1.25rem;background:rgba(13,14,33,0.95);border-bottom:1px solid rgba(255,255,255,0.07);flex-shrink:0;">
+                        <div style="font-family:Outfit,sans-serif;font-weight:600;color:#f8fafc;display:flex;align-items:center;gap:0.6rem;"><i class="fa-solid fa-file-lines" style="color:#7c3aed;"></i> Document Viewer</div>
+                        <div style="display:flex;gap:0.5rem;">
+                            <a id="ztl-doc-dl-btn" href="" download style="padding:0.4rem 0.9rem;background:rgba(124,58,237,0.2);border:1px solid rgba(124,58,237,0.4);border-radius:6px;color:#c084fc;font-size:0.82rem;text-decoration:none;display:flex;align-items:center;gap:0.4rem;"><i class="fa-solid fa-download"></i> Download</a>
+                            <button onclick="document.getElementById('ztl-doc-viewer-overlay').remove()" style="padding:0.4rem 0.9rem;background:rgba(239,68,68,0.15);border:1px solid rgba(239,68,68,0.3);border-radius:6px;color:#fca5a5;font-size:0.82rem;cursor:pointer;"><i class="fa-solid fa-xmark"></i> Close</button>
+                        </div>
+                    </div>
+                    <iframe id="ztl-doc-iframe" style="flex:1;border:none;background:#fff;" src=""></iframe>
+                `;
+                document.body.appendChild(overlay);
+            }
+            const iframe = document.getElementById('ztl-doc-iframe');
+            const dlBtn = document.getElementById('ztl-doc-dl-btn');
+            if (iframe) iframe.src = url;
+            if (dlBtn) dlBtn.href = url;
+            overlay.style.display = 'flex';
+        };
 
         // Full render (initial load or explicit refresh)
         function renderViewerMessages() {
@@ -3388,24 +3427,36 @@
         // ── Start a 1v1 Call from inside the chat ─────────────────────────────
         async function startCallFromChat() {
             try {
+                // Pass auth token if guest, so the API allows room creation
+                const headers = { 'Content-Type': 'application/json' };
+                if (myParticipantToken) {
+                    headers['X-Participant-Token'] = myParticipantToken;
+                }
+
                 // Create a call room on the server
+                const pwd = savedPasswordInMemory ? savedPasswordInMemory.substring(0, 8) : '';
                 const res = await fetch('/api/call/create', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: headers,
                     body: JSON.stringify({
                         is_private: true,
-                        password: savedPasswordInMemory ? savedPasswordInMemory.substring(0, 8) : null
+                        password: pwd ? pwd : null
                     })
                 });
                 if (!res.ok) throw new Error(await res.text());
                 const data = await res.json();
-                const callUrl = `${window.location.origin}/call/${data.room_id}`;
+                
+                // Call URL for guest/contact (with password in hash so they don't have to type it)
+                const callUrl = `${window.location.origin}/call/${data.room_id}${pwd ? '#pwd=' + encodeURIComponent(pwd) : ''}`;
+                
+                // Call URL for self (with name pre-filled)
+                const callUrlForSelf = `${callUrl}${pwd ? '&' : '#'}name=${encodeURIComponent(myIdentity || 'Operator')}`;
 
                 // Show a toast with the link so the guest can also join
                 showToast('📞 Call started — share the link with your contact!');
 
                 // Open call in new tab for this user
-                const newTab = window.open(callUrl, '_blank');
+                const newTab = window.open(callUrlForSelf, '_blank');
 
                 // Also put the call link in a visible area
                 const inputBar = document.getElementById('viewerInputBar');

@@ -803,12 +803,55 @@ let roomPassword = "";
 let isPrivateMode = false;
 
 // Modal UI setup
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
     const modal = document.getElementById('joinModal');
     const title = document.getElementById('joinModalTitle');
     const createOpts = document.getElementById('createRoomOptions');
     const passwordGrp = document.getElementById('passwordGroup');
     const joinBtn = document.getElementById('btnJoinAction');
+
+    let hashParams = {};
+    if (window.location.hash) {
+        // Parse name=xxx&pwd=yyy from hash
+        const hashStr = window.location.hash.substring(1);
+        hashStr.split('&').forEach(part => {
+            const pair = part.split('=');
+            if (pair.length === 2) {
+                hashParams[decodeURIComponent(pair[0])] = decodeURIComponent(pair[1]);
+            }
+        });
+    }
+
+    // Try to auto-detect name from hash, then localStorage
+    let nameVal = hashParams['name'] || '';
+    if (!nameVal) {
+        nameVal = localStorage.getItem('ztl_call_display_name') || '';
+    }
+    if (!nameVal) {
+        // Try searching through ztl_chat_creds keys
+        for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i);
+            if (k.startsWith('ztl_chat_creds_')) {
+                try {
+                    const creds = JSON.parse(localStorage.getItem(k));
+                    if (creds && creds.display_name) {
+                        nameVal = creds.display_name;
+                        break;
+                    }
+                } catch(e) {}
+            }
+        }
+    }
+
+    // Fill display name
+    if (nameVal) {
+        document.getElementById('displayName').value = nameVal;
+    }
+
+    // Fill password if private room
+    if (IS_PRIVATE && hashParams['pwd']) {
+        document.getElementById('roomPassword').value = hashParams['pwd'];
+    }
 
     if (!ROOM_EXISTS) {
         title.textContent = "Create Secure Call";
@@ -821,6 +864,13 @@ document.addEventListener('DOMContentLoaded', () => {
         if (IS_PRIVATE) {
             passwordGrp.style.display = "block";
         }
+    }
+
+    // Auto-join if both display name and password (if needed) are present
+    const hasRequiredPassword = !IS_PRIVATE || hashParams['pwd'];
+    if (nameVal && hasRequiredPassword && ROOM_EXISTS) {
+        console.log("Auto-joining call based on URL hash parameters...");
+        setTimeout(submitJoinForm, 500);
     }
 });
 
@@ -843,6 +893,9 @@ async function submitJoinForm() {
         errorMsg.style.display = "block";
         return;
     }
+    
+    // Save display name to localStorage
+    localStorage.setItem('ztl_call_display_name', myName);
     
     roomPassword = passwordInput.value;
     
