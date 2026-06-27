@@ -1,4 +1,6 @@
 use actix_web::{get, post, put, delete, web, HttpRequest, HttpResponse, Responder};
+use actix_multipart::Multipart;
+use futures_util::StreamExt as _;
 use askama::Template;
 use rand::Rng;
 use sanitize_filename;
@@ -1133,3 +1135,180 @@ pub async fn unlock_invite_api(
     }
 }
 
+
+// ─── API: Upload file attachment (image / doc / audio) ────────────────────────
+
+fn attachments_dir(conv_id: &str) -> PathBuf {
+    let mut p = chats_dir();
+    p.push("attachments");
+    p.push(sanitize_filename::sanitize(conv_id));
+    p
+}
+
+#[derive(Serialize)]
+pub struct UploadedAttachment {
+    pub url:  String,   // /api/chat/attachment?conv=…&file=…
+    pub name: String,
+    pub size: u64,
+    pub mime: String,
+}
+
+/// POST /api/chat/upload?conv=<conv_id>
+/// Multipart upload of a single file attachment.
+/// Auth: host cookie OR X-Participant-Token header.
+#[post("/api/chat/upload")]
+pub async fn upload_attachment_api(
+    req: HttpRequest,
+    query: web::Query<ConvQuery>,
+    mut payload: Multipart,
+) -> impl Responder {
+    // ── Auth ──────────────────────────────────────────────────────────────────
+    let token_header = req.headers()
+        .get("X-Participant-Token")
+        .and_then(|v| v.to_str().ok())
+        .map(|s| s.to_string());
+
+    let authorized = is_authenticated(&req) || {
+        if let Some(ref token) = token_header {
+            let state = get_messenger_state();
+            state.validate_token(token).await
+                .map(|(cid, _)| cid == query.conv)
+                .unwrap_or(false)
+        } else { false }
+    };
+    if !authorized {
+        return HttpResponse::Unauthorized().body("Unauthorized");
+    }
+
+    // ── Create attachments directory ──────────────────────────────────────────
+    let dir = attachments_dir(&query.conv);
+    if let Err(e) = tokio::fs::create_dir_all(&dir).await {
+        return HttpResponse::InternalServerError()
+            .body(format!("Cannot create attachments dir: {e}"));
+    }
+
+    // ── Read multipart field ──────────────────────────────────────────────────
+    while let Some(field_result) = payload.next().await {
+        let mut field = match field_result {
+            Ok(f) => f,
+            Err(e) => return HttpResponse::BadRequest().body(format!("Multipart error: {e}")),
+        };
+
+        let content_disposition = field.content_disposition().clone();
+        let original_name = content_disposition
+            .get_filename()
+            .map(|s| s.to_string())
+            .unwrap_or_else(|| "file".to_string());
+        let safe_name = sanitize_filename::sanitize(&original_name);
+        // actix-multipart 0.4: content_type() returns &Mime directly (not Option)
+        let mime_type = field.content_type().to_string();
+
+        // Allowed MIME types: images, PDFs, text, audio — block executables
+        let allowed = mime_type.starts_with("image/")
+            || mime_type.starts_with("audio/")
+            || mime_type.starts_with("video/")
+            || mime_type == "application/pdf"
+            || mime_type.starts_with("text/");
+        if !allowed {
+            return HttpResponse::UnsupportedMediaType()
+                .body(format!("File type not allowed: {mime_type}"));
+        }
+
+        // Read body (cap at 50 MB)
+        let mut data: Vec<u8> = Vec::new();
+        while let Some(chunk) = field.next().await {
+            let chunk = match chunk {
+                Ok(c) => c,
+                Err(e) => return HttpResponse::BadRequest().body(format!("Read error: {e}")),
+            };
+            data.extend_from_slice(&chunk);
+            if data.len() > 50 * 1024 * 1024 {
+                return HttpResponse::PayloadTooLarge().body("File exceeds 50 MB limit");
+            }
+        }
+
+        // DLP scan on attachment bytes
+        if let Err(violation) = crate::security::dlp::scan(&data) {
+            log::warn!("[DLP] Attachment blocked for conv '{}': {}", query.conv, violation);
+            return HttpResponse::Forbidden()
+                .body(format!("Blocked: classified content detected. {violation}"));
+        }
+
+        // Unique filename to avoid collisions
+        let uid = &Uuid::new_v4().to_string()[..8];
+        let stored_name = format!("{uid}_{safe_name}");
+        let file_path = dir.join(&stored_name);
+        let size = data.len() as u64;
+
+        if let Err(e) = tokio::fs::write(&file_path, &data).await {
+            return HttpResponse::InternalServerError()
+                .body(format!("Write failed: {e}"));
+        }
+
+        let url = format!("/api/chat/attachment?conv={}&file={}", query.conv, stored_name);
+        return HttpResponse::Ok()
+            .content_type("application/json")
+            .body(serde_json::to_string(&UploadedAttachment {
+                url,
+                name: original_name,
+                size,
+                mime: mime_type,
+            }).unwrap());
+    }
+
+    HttpResponse::BadRequest().body("No file field found in multipart body")
+}
+
+
+// ─── API: Serve file attachment ───────────────────────────────────────────────
+
+#[derive(Deserialize)]
+pub struct AttachmentQuery {
+    pub conv: String,
+    pub file: String,
+}
+
+/// GET /api/chat/attachment?conv=<conv_id>&file=<filename>
+/// Serve a stored attachment. Auth: host cookie OR participant token.
+#[get("/api/chat/attachment")]
+pub async fn serve_attachment_api(
+    req: HttpRequest,
+    query: web::Query<AttachmentQuery>,
+) -> impl Responder {
+    // Auth
+    let token_header = req.headers()
+        .get("X-Participant-Token")
+        .and_then(|v| v.to_str().ok())
+        .map(|s| s.to_string());
+
+    let authorized = is_authenticated(&req) || {
+        if let Some(ref token) = token_header {
+            let state = get_messenger_state();
+            state.validate_token(token).await
+                .map(|(cid, _)| cid == query.conv)
+                .unwrap_or(false)
+        } else { false }
+    };
+    if !authorized {
+        return HttpResponse::Unauthorized().body("Unauthorized");
+    }
+
+    let safe_file = sanitize_filename::sanitize(&query.file);
+    if safe_file.is_empty() || safe_file.contains("..") {
+        return HttpResponse::BadRequest().body("Invalid filename");
+    }
+
+    let path = attachments_dir(&query.conv).join(&safe_file);
+    match tokio::fs::read(&path).await {
+        Ok(data) => {
+            let mime = mime_guess::from_path(&safe_file)
+                .first_or_octet_stream()
+                .to_string();
+            HttpResponse::Ok()
+                .content_type(mime)
+                .append_header(("Cache-Control", "private, max-age=86400"))
+                .body(data)
+        }
+        Err(_) => HttpResponse::NotFound().body("Attachment not found"),
+    }
+}

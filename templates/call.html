@@ -773,6 +773,7 @@ body::before {
         <button class="ctrl-btn" id="muteBtn" onclick="toggleMute()"><i class="fas fa-microphone"></i> <span>Mute</span></button>
         <button class="ctrl-btn off" id="camBtn" onclick="toggleCam()"><i class="fas fa-video-slash"></i> <span>Start Cam</span></button>
         <button class="ctrl-btn active" id="audioOnlyBtn" onclick="toggleAudioOnly()"><i class="fas fa-headphones"></i> <span>Audio-Only</span></button>
+        <button class="ctrl-btn" id="screenBtn" onclick="toggleScreenShare()" title="Share screen"><i class="fas fa-desktop"></i> <span>Share Screen</span></button>
         <button class="ctrl-btn" onclick="copyLink()"><i class="fas fa-copy"></i> <span>Copy Link</span></button>
         <button class="ctrl-btn danger" id="endBtn" onclick="endCall()"><i class="fas fa-phone-slash"></i> <span>End</span></button>
     </div>
@@ -1279,6 +1280,53 @@ function disableCamera() {
     updateCallingLayout();
 }
 
+let _screenStream = null;
+let _screenSharing = false;
+
+async function toggleScreenShare() {
+    const btn = document.getElementById('screenBtn');
+    if (_screenSharing) {
+        // Stop screen share — restore previous video/audio track
+        if (_screenStream) { _screenStream.getTracks().forEach(t => t.stop()); _screenStream = null; }
+        _screenSharing = false;
+        btn.classList.remove('active');
+        btn.querySelector('span').textContent = 'Share Screen';
+        if (pc) {
+            const sender = pc.getSenders().find(s => s.track && s.track.kind === 'video');
+            if (sender) { pc.removeTrack(sender); createOffer(); }
+        }
+        if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'camera-state', enabled: false }));
+        updateCallingLayout();
+        return;
+    }
+    try {
+        _screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+        const screenTrack = _screenStream.getVideoTracks()[0];
+        screenTrack.onended = () => { if (_screenSharing) toggleScreenShare(); };
+        if (pc) {
+            const sender = pc.getSenders().find(s => s.track && s.track.kind === 'video');
+            if (sender) {
+                await sender.replaceTrack(screenTrack);
+            } else {
+                pc.addTrack(screenTrack, _screenStream);
+                await createOffer();
+            }
+        }
+        // Show screen in local video element
+        localVideoEl.srcObject = _screenStream;
+        localVideoEl.style.display = 'block';
+        document.getElementById('localVideo').style.display = 'block';
+        document.getElementById('localAudioAvatar').style.display = 'none';
+        _screenSharing = true;
+        btn.classList.add('active');
+        btn.querySelector('span').textContent = 'Stop Sharing';
+        if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'camera-state', enabled: true }));
+    } catch (e) {
+        if (e.name !== 'NotAllowedError') showToast('Screen share failed: ' + e.message, true);
+    }
+}
+
+
 function updateCallingLayout() {
     const localCamOn = videoEnabled && localStream && localStream.getVideoTracks().length > 0;
     const hasRemoteVideo = remoteVideoEl.srcObject && remoteVideoEl.srcObject.getVideoTracks().length > 0;
@@ -1390,6 +1438,15 @@ window.logout = function() {
     document.cookie = "ztl_session=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;";
     window.location.href = "/login";
 };
+
+function showToast(msg, isErr) {
+    const t = document.createElement('div');
+    t.style.cssText = `position:fixed;bottom:1.5rem;left:50%;transform:translateX(-50%);padding:0.75rem 1.5rem;background:${isErr?'rgba(239,68,68,0.9)':'rgba(16,185,129,0.9)'};color:#fff;border-radius:0.5rem;z-index:9999;font-size:0.88rem;font-family:inherit;box-shadow:0 4px 16px rgba(0,0,0,0.4);pointer-events:none;`;
+    t.textContent = msg;
+    document.body.appendChild(t);
+    setTimeout(() => t.remove(), 3500);
+}
+
 </script>
 </body>
 </html>

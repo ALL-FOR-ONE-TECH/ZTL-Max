@@ -491,7 +491,9 @@ function storeRedirect(tok, conv_id, url) {
                 .add(("X-Frame-Options", "SAMEORIGIN"))
                 .add(("X-Content-Type-Options", "nosniff"))
                 .add(("Referrer-Policy", "no-referrer"))
-                .add(("Permissions-Policy", "camera=(), microphone=(), geolocation=()"))
+                // camera + microphone allowed so WebRTC getUserMedia() works for calls
+                // geolocation still blocked
+                .add(("Permissions-Policy", "geolocation=()"))
             )
             .service(
                 web::resource("/login")
@@ -555,6 +557,8 @@ function storeRedirect(tok, conv_id, url) {
             .service(messager::rename_conv_api)
             .service(messager::revoke_invite_api)
             .service(messager::unlock_invite_api)
+            .service(messager::upload_attachment_api)
+            .service(messager::serve_attachment_api)
             // ── Backup receiver routes (command center side) ──────────────────
             .service(backup::receive_backup_blob)
             .service(backup::receive_share)

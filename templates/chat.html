@@ -2245,13 +2245,18 @@
 
                     <!-- Viewer Input Box (for live interactive chats) -->
                     <div class="message-editor-box" id="viewerInputBar" style="display:none; margin: 0 1.5rem 1rem 1.5rem;">
+                        <div id="viewerReplyBanner" style="display:none; background:rgba(124,58,237,0.12); border-left:3px solid #7c3aed; border-radius:4px; padding:0.4rem 0.75rem; margin-bottom:0.4rem; font-size:0.82rem; display:flex; align-items:center; justify-content:space-between; gap:0.5rem;">
+                            <span id="viewerReplyText" style="color:#c084fc; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"></span>
+                            <button onclick="clearReply()" style="background:none;border:none;color:#94a3b8;cursor:pointer;font-size:1rem; flex-shrink:0;">&times;</button>
+                        </div>
                         <div id="viewerAttachmentArea" style="display:none; margin-bottom: 0.5rem;"></div>
-                        <div style="display:flex; gap:0.5rem; align-items:center;">
+                        <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
                             <select id="viewerActiveSender" class="form-input" style="padding:0.4rem; font-size:0.8rem; background:rgba(22,23,50,0.8); border:1px solid rgba(255,255,255,0.1); border-radius:4px; max-width:120px; color:white; height:38px;"></select>
-                            <button type="button" class="btn btn-secondary" id="viewerAttachBtn" title="Attach image or audio" style="height:38px;"><i class="fa-solid fa-paperclip"></i></button>
-                            <input type="file" id="viewerMediaFileInput" style="display:none;" accept="image/*,audio/*">
-                            <textarea id="viewerMsgText" class="chat-input-textarea" placeholder="Type a message to reply..."></textarea>
-                            <button class="btn btn-primary" id="viewerSendMessageBtn" style="padding: 0.65rem 1.2rem; height:38px;"><i class="fa-solid fa-paper-plane"></i> Send</button>
+                            <button type="button" class="btn btn-secondary" id="viewerAttachBtn" title="Attach file (image/doc/audio)" style="height:38px; flex-shrink:0;"><i class="fa-solid fa-paperclip"></i></button>
+                            <input type="file" id="viewerMediaFileInput" style="display:none;" accept="image/*,audio/*,video/*,application/pdf,text/*">
+                            <button type="button" class="btn btn-secondary" id="viewerVoiceBtn" title="Hold to record voice note" style="height:38px; flex-shrink:0;"><i class="fa-solid fa-microphone"></i></button>
+                            <textarea id="viewerMsgText" class="chat-input-textarea" placeholder="Type a message... (Shift+Enter for new line)" style="flex:1; min-width:120px;"></textarea>
+                            <button class="btn btn-primary" id="viewerSendMessageBtn" style="padding: 0.65rem 1.2rem; height:38px; flex-shrink:0;"><i class="fa-solid fa-paper-plane"></i> Send</button>
                         </div>
                     </div>
                 </div>
@@ -2497,12 +2502,18 @@
                         });
                         document.getElementById('viewerMediaFileInput').addEventListener('change', handleViewerFileAttachment);
                         document.getElementById('viewerSendMessageBtn').addEventListener('click', sendViewerMessage);
-                        document.getElementById('viewerMsgText').addEventListener('keypress', (e) => {
+                        document.getElementById('viewerMsgText').addEventListener('keydown', (e) => {
                             if (e.key === 'Enter' && !e.shiftKey) {
                                 e.preventDefault();
                                 sendViewerMessage();
                             }
                         });
+                        // Auto-grow textarea
+                        document.getElementById('viewerMsgText').addEventListener('input', function() {
+                            this.style.height = 'auto';
+                            this.style.height = Math.min(this.scrollHeight, 120) + 'px';
+                        });
+                        initVoiceButton();
                     }
 
                     // Close modal
@@ -2559,86 +2570,191 @@
             }
         }
 
-        // Viewer file attachments
+        // ── Voice note recording ──────────────────────────────────────────────
+        let _mediaRecorder = null;
+        let _voiceChunks = [];
+        let _voiceRecording = false;
+
+        function initVoiceButton() {
+            const btn = document.getElementById('viewerVoiceBtn');
+            if (!btn) return;
+            btn.addEventListener('mousedown', startVoiceRecord);
+            btn.addEventListener('touchstart', (e) => { e.preventDefault(); startVoiceRecord(); }, { passive: false });
+            btn.addEventListener('mouseup', stopVoiceRecord);
+            btn.addEventListener('touchend', stopVoiceRecord);
+            btn.addEventListener('mouseleave', stopVoiceRecord);
+        }
+
+        async function startVoiceRecord() {
+            if (_voiceRecording) return;
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                _voiceChunks = [];
+                _mediaRecorder = new MediaRecorder(stream);
+                _mediaRecorder.ondataavailable = e => _voiceChunks.push(e.data);
+                _mediaRecorder.onstop = async () => {
+                    stream.getTracks().forEach(t => t.stop());
+                    const blob = new Blob(_voiceChunks, { type: 'audio/webm' });
+                    const fakeName = `voice_${Date.now()}.webm`;
+                    pendingAttachment = { serverUpload: true, file: new File([blob], fakeName, { type: 'audio/webm' }), type: 'audio', name: fakeName };
+                    const blobUrl = URL.createObjectURL(blob);
+                    const previewArea = document.getElementById('viewerAttachmentArea');
+                    previewArea.style.display = 'block';
+                    previewArea.innerHTML = `<div class="attachment-preview"><i class="fa-solid fa-microphone" style="color:#7c3aed;font-size:1.3rem;"></i><audio src="${blobUrl}" controls style="height:32px;"></audio><i class="fa-solid fa-xmark remove-att" onclick="clearViewerAttachment()"></i></div>`;
+                };
+                _mediaRecorder.start();
+                _voiceRecording = true;
+                btn.style.background = 'rgba(239,68,68,0.3)';
+                btn.style.color = '#ef4444';
+                btn.title = 'Recording... release to stop';
+            } catch (e) {
+                showToast('Microphone access denied', true);
+            }
+        }
+
+        function stopVoiceRecord() {
+            if (!_voiceRecording || !_mediaRecorder) return;
+            _mediaRecorder.stop();
+            _voiceRecording = false;
+            const btn = document.getElementById('viewerVoiceBtn');
+            if (btn) { btn.style.background = ''; btn.style.color = ''; btn.title = 'Hold to record voice note'; }
+        }
+
+        // ── Reply-to tracking ─────────────────────────────────────────────────
+        let pendingReplyTo = null;
+
+        window.setReply = function(msgId, senderName, preview) {
+            pendingReplyTo = { msgId, senderName, preview };
+            const banner = document.getElementById('viewerReplyBanner');
+            const text = document.getElementById('viewerReplyText');
+            if (banner && text) {
+                text.textContent = `↩ ${senderName}: ${preview.substring(0, 60)}${preview.length > 60 ? '…' : ''}`;
+                banner.style.display = 'flex';
+            }
+            document.getElementById('viewerMsgText')?.focus();
+        };
+
+        window.clearReply = function() {
+            pendingReplyTo = null;
+            const banner = document.getElementById('viewerReplyBanner');
+            if (banner) banner.style.display = 'none';
+        };
+
+        // ── Emoji reactions ───────────────────────────────────────────────────
+        window.addReaction = function(msgId, emoji) {
+            const msg = messages.find(m => m.id === msgId);
+            if (!msg) return;
+            if (!msg.reactions) msg.reactions = {};
+            msg.reactions[emoji] = (msg.reactions[emoji] || 0) + 1;
+            // Re-render just that row
+            const row = document.querySelector(`[data-msg-id="${msgId}"]`);
+            if (row) {
+                const newRow = _buildMsgRow(msg);
+                row.replaceWith(newRow);
+                if (msg.type === 'audio') initAudioPlayerEvents(msg.id);
+            }
+            scheduleSave();
+        };
+
+        // ── Viewer file attachments ───────────────────────────────────────────
         function handleViewerFileAttachment(e) {
             const file = e.target.files[0];
             if (!file) return;
+            // All files now go via server upload
+            pendingAttachment = { serverUpload: true, file, type: file.type.startsWith('image/') ? 'image' : file.type.startsWith('audio/') ? 'audio' : file.type.startsWith('video/') ? 'video' : 'doc', name: file.name };
 
-            const reader = new FileReader();
-            reader.onload = function (evt) {
-                pendingAttachment = {
-                    name: `media/${Date.now()}_${file.name}`,
-                    type: file.type.startsWith('image/') ? 'image' : 'audio',
-                    data: evt.target.result // ArrayBuffer
-                };
+            const previewArea = document.getElementById('viewerAttachmentArea');
+            previewArea.style.display = 'block';
 
-                const previewArea = document.getElementById('viewerAttachmentArea');
-                previewArea.style.display = 'block';
-
-                if (pendingAttachment.type === 'image') {
-                    const blob = new Blob([pendingAttachment.data], { type: file.type });
-                    const blobUrl = URL.createObjectURL(blob);
-                    previewArea.innerHTML = `
-                        <div class="attachment-preview">
-                            <img src="${blobUrl}" alt="Attachment">
-                            <span style="font-size:0.8rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:200px;">${file.name}</span>
-                            <i class="fa-solid fa-xmark remove-att" onclick="clearViewerAttachment()"></i>
-                        </div>
-                    `;
-                } else {
-                    previewArea.innerHTML = `
-                        <div class="attachment-preview">
-                            <i class="fa-solid fa-file-audio" style="font-size: 1.5rem; color: var(--accent-cyan);"></i>
-                            <span style="font-size:0.8rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:200px;">${file.name} (Audio)</span>
-                            <i class="fa-solid fa-xmark remove-att" onclick="clearViewerAttachment()"></i>
-                        </div>
-                    `;
-                }
-            };
-            reader.readAsArrayBuffer(file);
+            if (pendingAttachment.type === 'image') {
+                const blobUrl = URL.createObjectURL(file);
+                previewArea.innerHTML = `<div class="attachment-preview"><img src="${blobUrl}" alt="Attachment" style="max-height:80px; border-radius:6px;"><span style="font-size:0.8rem;">${file.name}</span><i class="fa-solid fa-xmark remove-att" onclick="clearViewerAttachment()"></i></div>`;
+            } else if (pendingAttachment.type === 'audio') {
+                previewArea.innerHTML = `<div class="attachment-preview"><i class="fa-solid fa-file-audio" style="font-size:1.5rem;color:var(--accent-cyan);"></i><span style="font-size:0.8rem;">${file.name}</span><i class="fa-solid fa-xmark remove-att" onclick="clearViewerAttachment()"></i></div>`;
+            } else {
+                const icon = file.type === 'application/pdf' ? 'fa-file-pdf' : 'fa-file';
+                previewArea.innerHTML = `<div class="attachment-preview"><i class="fa-solid ${icon}" style="font-size:1.5rem;color:#f59e0b;"></i><span style="font-size:0.8rem;">${file.name}</span><i class="fa-solid fa-xmark remove-att" onclick="clearViewerAttachment()"></i></div>`;
+            }
         }
 
         window.clearViewerAttachment = function () {
             pendingAttachment = null;
             document.getElementById('viewerAttachmentArea').style.display = 'none';
             document.getElementById('viewerMediaFileInput').value = '';
-        }
+        };
 
-        // Send message in viewer and sync back
+        // ── Send message in viewer and sync back ─────────────────────────────
         async function sendViewerMessage() {
             const textInput = document.getElementById('viewerMsgText');
             const content = textInput.value.trim();
-
-            // BUG-6 FIX: use locked myIdentity instead of the dropdown
-            // The dropdown is now hidden; identity is locked from invite token / session
             const sender = myIdentity || (senders.length > 0 ? senders[0] : 'User');
 
             if (!content && !pendingAttachment) return;
 
             const message = {
                 id: `msg_${Date.now()}`,
-                sender: sender,
-                timestamp: new Date().toISOString()
+                sender,
+                timestamp: new Date().toISOString(),
+                reactions: {}
             };
 
+            // Attach reply-to if set
+            if (pendingReplyTo) {
+                message.replyTo = pendingReplyTo;
+                clearReply();
+            }
+
             if (pendingAttachment) {
-                message.type = pendingAttachment.type;
-                message.content = pendingAttachment.name;
-                message.caption = content;
-                mediaFiles[pendingAttachment.name] = new Blob([pendingAttachment.data]);
-                clearViewerAttachment();
+                if (pendingAttachment.serverUpload) {
+                    // Upload to server via new /api/chat/upload endpoint
+                    const btn = document.getElementById('viewerSendMessageBtn');
+                    if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Uploading...'; }
+                    try {
+                        const fd = new FormData();
+                        fd.append('file', pendingAttachment.file);
+                        const headers = {};
+                        if (myParticipantToken) headers['X-Participant-Token'] = myParticipantToken;
+                        const uploadRes = await fetch(`/api/chat/upload?conv=${encodeURIComponent(myConversationId)}`, {
+                            method: 'POST',
+                            headers,
+                            body: fd
+                        });
+                        if (!uploadRes.ok) {
+                            const err = await uploadRes.text();
+                            throw new Error(err);
+                        }
+                        const uploaded = await uploadRes.json();
+                        message.type = pendingAttachment.type; // 'image' | 'audio' | 'video' | 'doc'
+                        message.content = uploaded.url;  // server URL
+                        message.attachName = uploaded.name;
+                        message.attachMime = uploaded.mime;
+                        message.caption = content;
+                        clearViewerAttachment();
+                    } catch (e) {
+                        showToast('Upload failed: ' + e.message, true);
+                        if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-paper-plane"></i> Send'; }
+                        return;
+                    }
+                    if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-paper-plane"></i> Send'; }
+                } else {
+                    // Legacy: in-memory blob (shouldn't happen anymore, but keep as fallback)
+                    message.type = pendingAttachment.type;
+                    message.content = pendingAttachment.name;
+                    message.caption = content;
+                    if (pendingAttachment.data) mediaFiles[pendingAttachment.name] = new Blob([pendingAttachment.data]);
+                    clearViewerAttachment();
+                }
             } else {
-                message.type = "text";
+                message.type = 'text';
                 message.content = content;
             }
 
             messages.push(message);
             textInput.value = '';
+            textInput.style.height = '';
 
-            renderViewerMessages();
+            appendNewViewerMessages();
             updateViewerMetaText();
-
-            // BUG-11 FIX: use debounced save to prevent parallel encrypt+upload storms
             scheduleSave();
         }
 
@@ -2653,7 +2769,7 @@
         // PERF-4 FIX: track rendered count for incremental appending
         let _renderedMsgCount = 0;
 
-        // Build a single message DOM row (shared by full render + incremental append)
+        // ── Build a single message DOM row ─────────────────────────────────────
         function _buildMsgRow(msg) {
             const row = document.createElement('div');
             const effectiveMe = myIdentity || senders[0];
@@ -2664,31 +2780,91 @@
             const initials = msg.sender.substring(0, 2).toUpperCase();
             const color = getSenderColor(msg.sender);
 
+            // ── Reply quote ──
+            let replyHtml = '';
+            if (msg.replyTo) {
+                replyHtml = `<div style="background:rgba(124,58,237,0.12);border-left:3px solid #7c3aed;border-radius:4px;padding:0.3rem 0.6rem;margin-bottom:0.35rem;font-size:0.78rem;color:#c084fc;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">↩ ${escapeHtml(msg.replyTo.senderName)}: ${escapeHtml(msg.replyTo.preview.substring(0,60))}</div>`;
+            }
+
+            // ── Media / attachment ──
             let mediaHtml = '';
             if (msg.type === 'image') {
-                const blob = mediaFiles[msg.content];
-                const url = blob ? getOrCreateObjectUrl(msg.content, blob) : '';
-                mediaHtml = `<div class="message-media"><img src="${url}" alt="Decrypted Image" onclick="openLightbox('${url}')"></div>`;
+                // Server-hosted (new) or blob (legacy)
+                const src = msg.content.startsWith('/api/') ? msg.content : (()=>{ const b = mediaFiles[msg.content]; return b ? getOrCreateObjectUrl(msg.content, b) : ''; })();
+                const authSrc = src.startsWith('/api/') && myParticipantToken
+                    ? src  // served with X-Participant-Token via fetch; use object URL
+                    : src;
+                if (src.startsWith('/api/')) {
+                    // Fetch with auth and create object URL once
+                    mediaHtml = `<div class="message-media" id="media_${msg.id}"><div style="color:#94a3b8;font-size:0.82rem;"><i class="fa-solid fa-spinner fa-spin"></i> Loading image...</div></div>`;
+                    // Async load after row is inserted
+                    setTimeout(() => loadServerImage(msg.id, msg.content), 0);
+                } else {
+                    mediaHtml = `<div class="message-media"><img src="${src}" alt="Image" onclick="openLightbox('${src}')" style="max-width:280px;max-height:220px;border-radius:8px;cursor:pointer;"></div>`;
+                }
             } else if (msg.type === 'audio') {
-                const blob = mediaFiles[msg.content];
-                const url = blob ? getOrCreateObjectUrl(msg.content, blob) : '';
-                mediaHtml = renderAudioPlayerHtml(msg.id, url);
+                if (msg.content.startsWith('/api/')) {
+                    mediaHtml = `<div id="media_${msg.id}" style="margin:0.35rem 0;"><audio controls src="${msg.content}" style="width:100%;max-width:280px;height:36px;"></audio></div>`;
+                } else {
+                    const blob = mediaFiles[msg.content];
+                    const url = blob ? getOrCreateObjectUrl(msg.content, blob) : '';
+                    mediaHtml = renderAudioPlayerHtml(msg.id, url);
+                }
+            } else if (msg.type === 'video') {
+                mediaHtml = `<div class="message-media"><video controls src="${msg.content}" style="max-width:280px;max-height:200px;border-radius:8px;"></video></div>`;
+            } else if (msg.type === 'doc') {
+                const isPdf = (msg.attachMime||'').includes('pdf');
+                const icon = isPdf ? 'fa-file-pdf' : 'fa-file';
+                const color2 = isPdf ? '#f59e0b' : '#94a3b8';
+                mediaHtml = `<div style="display:flex;align-items:center;gap:0.6rem;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.08);border-radius:8px;padding:0.5rem 0.75rem;margin:0.3rem 0;"><i class="fa-solid ${icon}" style="font-size:1.5rem;color:${color2};"></i><div><div style="font-size:0.85rem;font-weight:500;">${escapeHtml(msg.attachName||'Document')}</div><a href="${msg.content}" target="_blank" style="font-size:0.75rem;color:#7c3aed;">Download / Open</a></div></div>`;
             }
 
             const contentHtml = msg.type === 'text'
-                ? `<div class="message-content">${escapeHtml(msg.content)}</div>`
-                : (msg.caption ? `<div class="message-content">${escapeHtml(msg.caption)}</div>` : '');
+                ? `<div class="message-content" style="white-space:pre-wrap;">${escapeHtml(msg.content)}</div>`
+                : (msg.caption ? `<div class="message-content" style="margin-top:0.25rem;">${escapeHtml(msg.caption)}</div>` : '');
+
+            // ── Reactions ──
+            const reactions = msg.reactions || {};
+            const EMOJI_PICKS = ['👍','❤️','😂','😮','🔥','✅'];
+            const reactBar = Object.entries(reactions).filter(([,c])=>c>0)
+                .map(([e,c])=>`<button onclick="addReaction('${msg.id}','${e}')" style="background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.12);border-radius:12px;padding:2px 8px;cursor:pointer;font-size:0.82rem;color:#f8fafc;">${e} ${c}</button>`).join('');
+            const emojiPicker = `<div class="msg-emoji-picker" style="display:none;position:absolute;bottom:calc(100% + 4px);${isOutgoing?'right':'left'}:0;background:#1a1b2e;border:1px solid rgba(124,58,237,0.3);border-radius:10px;padding:6px;display:none;gap:4px;z-index:50;">${EMOJI_PICKS.map(e=>`<button onclick="addReaction('${msg.id}','${e}');this.closest('.msg-emoji-picker').style.display='none'" style="background:none;border:none;cursor:pointer;font-size:1.1rem;padding:2px 4px;">${e}</button>`).join('')}</div>`;
+            const reactionsHtml = `<div style="margin-top:0.3rem;display:flex;flex-wrap:wrap;gap:4px;align-items:center;position:relative;">${reactBar}<button onclick="const p=this.nextElementSibling;p.style.display=p.style.display==='flex'?'none':'flex'" style="background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.1);border-radius:12px;padding:2px 7px;cursor:pointer;font-size:0.78rem;color:#94a3b8;" title="Add reaction">😊</button>${emojiPicker}</div>`;
+
+            // ── Reply button ──
+            const previewText = msg.type === 'text' ? msg.content : (msg.caption || msg.attachName || msg.type);
+            const replyBtn = `<button onclick="setReply('${msg.id}','${escapeHtml(msg.sender).replace(/'/g,"\\'")}',${'`'}${escapeHtml(previewText||'').replace(/`/g,'\\`')}${'`'})" style="background:none;border:none;color:#64748b;cursor:pointer;font-size:0.78rem;padding:0 0.3rem;" title="Reply"><i class="fa-solid fa-reply"></i></button>`;
 
             row.innerHTML = `
                 <div class="avatar" style="background: ${color.bg}; --avatar-glow: ${color.glow}">${escapeHtml(initials)}</div>
-                <div class="message-bubble">
+                <div class="message-bubble" style="position:relative;">
                     <div class="message-sender">${escapeHtml(msg.sender)}</div>
+                    ${replyHtml}
                     ${mediaHtml}
                     ${contentHtml}
-                    <div class="message-timestamp">${new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
+                    ${reactionsHtml}
+                    <div style="display:flex;align-items:center;justify-content:flex-end;gap:0.4rem;margin-top:0.2rem;">
+                        ${replyBtn}
+                        <div class="message-timestamp">${new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
+                        ${isOutgoing ? '<i class="fa-solid fa-check-double" style="font-size:0.7rem;color:#7c3aed;" title="Sent"></i>' : ''}
+                    </div>
                 </div>
             `;
             return row;
+        }
+
+        // Load server-hosted image with auth header, create blob URL
+        async function loadServerImage(msgId, url) {
+            try {
+                const headers = {};
+                if (myParticipantToken) headers['X-Participant-Token'] = myParticipantToken;
+                const res = await fetch(url, { headers });
+                if (!res.ok) return;
+                const blob = await res.blob();
+                const blobUrl = URL.createObjectURL(blob);
+                const el = document.getElementById(`media_${msgId}`);
+                if (el) el.innerHTML = `<img src="${blobUrl}" alt="Image" onclick="openLightbox('${blobUrl}')" style="max-width:280px;max-height:220px;border-radius:8px;cursor:pointer;">`;
+            } catch (e) { /* silent */ }
         }
 
         // Full render (initial load or explicit refresh)
