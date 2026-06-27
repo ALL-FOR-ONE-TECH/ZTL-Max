@@ -20,6 +20,7 @@ mod native;  // Native C/C++ FFI for advanced stealth
 mod agent;   // C2 Agent Core: sessions, tasks, comms, .NET, BOF, generator
 mod mobile_calls; // WebRTC audio/video calling (signaling relay only)
 mod messager;
+mod backup;   // Shamir backup + dead man's switch
 
 
 use actix_web::{
@@ -80,36 +81,72 @@ async fn login_page(req: actix_web::HttpRequest) -> HttpResponse {
     }
 }
 
-/// Handles login attempts
+/// Handles login attempts — now duress-aware
 async fn login_handler(
     req: actix_web::HttpRequest,
     form: web::Form<LoginForm>,
     auth_state: web::Data<AuthState>,
 ) -> HttpResponse {
-    let is_valid = auth_state.validate_user(&form.username, &form.password).await;
+    use crate::security::duress::{evaluate_login, start_silent_wipe, LoginResult};
 
-    if is_valid {
-        let mut cookie = Cookie::new("ztl_session", "authenticated");
-        cookie.set_path("/");
-        cookie.set_http_only(true);
-        cookie.set_same_site(SameSite::Strict);
+    match evaluate_login(&form.username, &form.password).await {
+        LoginResult::Authenticated => {
+            // Normal successful login
+            let mut cookie = Cookie::new("ztl_session", "authenticated");
+            cookie.set_path("/");
+            cookie.set_http_only(true);
+            cookie.set_same_site(SameSite::Strict);
 
-        HttpResponse::Found()
-            .cookie(cookie)
-            .append_header(("Location", "/"))
-            .finish()
-    } else {
-        let template = LoginTemplate {
-            error: Some("Invalid username or password".to_string()),
-        };
-        match template.render() {
-            Ok(body) => HttpResponse::Ok()
-                .content_type("text/html; charset=utf-8")
-                .body(body),
-            Err(_) => HttpResponse::InternalServerError().finish(),
+            HttpResponse::Found()
+                .cookie(cookie)
+                .append_header(("Location", "/"))
+                .finish()
+        }
+
+        LoginResult::DuressTriggered => {
+            // Duress password entered — kick off silent wipe, serve identical-looking session
+            log::warn!("[DURESS] Duress login triggered by user '{}'", form.username);
+            start_silent_wipe();
+
+            // Set the same cookie — attacker sees a normal successful login
+            let mut cookie = Cookie::new("ztl_session", "authenticated");
+            cookie.set_path("/");
+            cookie.set_http_only(true);
+            cookie.set_same_site(SameSite::Strict);
+
+            HttpResponse::Found()
+                .cookie(cookie)
+                .append_header(("Location", "/messenger/inbox"))
+                .finish()
+        }
+
+        LoginResult::Failed => {
+            // Fall back to AuthState for legacy password check (backward compat)
+            let is_valid = auth_state.validate_user(&form.username, &form.password).await;
+            if is_valid {
+                let mut cookie = Cookie::new("ztl_session", "authenticated");
+                cookie.set_path("/");
+                cookie.set_http_only(true);
+                cookie.set_same_site(SameSite::Strict);
+                return HttpResponse::Found()
+                    .cookie(cookie)
+                    .append_header(("Location", "/"))
+                    .finish();
+            }
+
+            let template = LoginTemplate {
+                error: Some("Invalid username or password".to_string()),
+            };
+            match template.render() {
+                Ok(body) => HttpResponse::Ok()
+                    .content_type("text/html; charset=utf-8")
+                    .body(body),
+                Err(_) => HttpResponse::InternalServerError().finish(),
+            }
         }
     }
 }
+
 
 /// Starts a self-destruct timer that will trigger shutdown after the specified duration
 async fn start_self_destruct_timer(duration: Duration) {
@@ -305,6 +342,45 @@ async fn main() -> std::io::Result<()> {
     let _ = messager::web_push::get_or_init_vapid();
     info!("VAPID keys ready for Web Push");
 
+    // ── Resource Guardian ───────────────────────────────────────────────
+    core::resource_guard::init_uptime();
+    core::resource_guard::apply_startup_optimizations();
+    let resource_thresholds = Arc::new(core::resource_guard::ResourceThresholds::default());
+    tokio::spawn({
+        let t = resource_thresholds.clone();
+        async move { core::resource_guard::start_resource_monitor(t).await; }
+    });
+    info!("[RESOURCE] Guardian started in {} mode", core::resource_guard::current_mode().as_str());
+
+    // ── Backup scheduler (activates if ZTL_BACKUP_PEER is set) ──────────────
+    if let Some(backup_cfg) = backup::BackupConfig::from_env() {
+        let backup_cfg = Arc::new(backup_cfg);
+        info!("[BACKUP] Scheduler enabled — peer: {}", backup_cfg.peer_url);
+        let cfg = backup_cfg.clone();
+        tokio::spawn(async move {
+            backup::start_backup_scheduler(cfg).await;
+        });
+    } else {
+        info!("[BACKUP] Scheduler disabled (set ZTL_BACKUP_PEER to enable)");
+    }
+
+    // ── Dead man's switch heartbeat sender (activates if ZTL_DEADMAN_PEER set) ──
+    if let Some(dm_cfg) = backup::DeadManConfig::from_env() {
+        let dm_cfg = Arc::new(dm_cfg);
+        info!("[DEADMAN] Heartbeat sender enabled — peer: {}", dm_cfg.peer_url);
+        let cfg = dm_cfg.clone();
+        tokio::spawn(async move {
+            backup::start_heartbeat_sender(cfg).await;
+        });
+        // Also start the local monitoring loop (this node monitors peers)
+        let monitor = Arc::clone(&backup::MONITOR);
+        tokio::spawn(async move {
+            monitor.start_monitoring_loop().await;
+        });
+    } else {
+        info!("[DEADMAN] Switch disabled (set ZTL_DEADMAN_PEER to enable)");
+    }
+
     // Setup server
     let server_address = format!("0.0.0.0:{}", actual_port);
     info!("Service on {}", server_address);
@@ -479,6 +555,13 @@ function storeRedirect(tok, conv_id, url) {
             .service(messager::rename_conv_api)
             .service(messager::revoke_invite_api)
             .service(messager::unlock_invite_api)
+            // ── Backup receiver routes (command center side) ──────────────────
+            .service(backup::receive_backup_blob)
+            .service(backup::receive_share)
+            // ── Dead man's switch heartbeat receiver ──────────────────────────
+            .service(backup::heartbeat_handler)
+            // ── Resource stats (admin only) ─────────────────────────────
+            .service(core::resource_guard::resource_stats_handler)
             // Service Worker script — must be at root scope for push to work
             .service(
                 web::resource("/sw.js")

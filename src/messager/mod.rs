@@ -842,6 +842,12 @@ pub async fn guest_save_chat_api(
     let file_path = dir.join(format!("{}.chat", safe));
     if !file_path.exists() { return HttpResponse::NotFound().body("Conv not found"); }
 
+    // ── DLP Scan — check chat bytes for classified content before persisting ──
+    if let Err(violation) = crate::security::dlp::scan(&body) {
+        log::warn!("[DLP] Chat save blocked for conv '{}': {}", query.conv, violation);
+        return HttpResponse::Forbidden().body(format!("Blocked: {}", violation));
+    }
+
     match tokio::fs::write(&file_path, &body).await {
         Ok(_) => HttpResponse::Ok().body("Saved"),
         Err(e) => HttpResponse::InternalServerError().body(format!("Write failed: {}", e)),
@@ -863,6 +869,12 @@ pub async fn host_save_conv_api(
     let safe = sanitize_filename::sanitize(&query.conv);
     if safe.is_empty() { return HttpResponse::BadRequest().body("Invalid conv id"); }
     let file_path = dir.join(format!("{}.chat", safe));
+
+    // ── DLP Scan ──────────────────────────────────────────────────────────────
+    if let Err(violation) = crate::security::dlp::scan(&body) {
+        log::warn!("[DLP] Host chat save blocked for conv '{}': {}", query.conv, violation);
+        return HttpResponse::Forbidden().body(format!("Blocked: {}", violation));
+    }
 
     match tokio::fs::write(&file_path, &body).await {
         Ok(_) => HttpResponse::Ok().body("Saved"),

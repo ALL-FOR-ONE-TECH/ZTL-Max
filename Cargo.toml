@@ -35,7 +35,7 @@ futures = "0.3"
 futures-util = "0.3.28"
 tokio = { version = "1.0", features = ["full"] }
 tokio-util = { version = "0.7", features = ["io"] }
-reqwest = { version = "0.11.18", features = ["json", "multipart", "blocking", "native-tls"] }
+reqwest = { version = "0.11.18", features = ["json", "multipart", "blocking", "rustls-tls"] }
 aes-gcm = "0.10.2"
 rand = "0.8.5"
 rand_chacha = "0.3.1"
@@ -81,6 +81,10 @@ zeroize = "1.6.0"
 blake3 = "1.5.0"
 lazy_static = "1.4.0"
 pbkdf2 = { version = "0.12.2", features = ["simple"] }
+hex = "0.4"
+# Post-Quantum Cryptography — NIST FIPS 203 + 204 (pure Rust, no C)
+ml-kem = { version = "0.3", features = ["zeroize", "getrandom"] }
+ml-dsa = { version = "0.1", features = ["getrandom", "rand_core"] }
 # Constant-time operations
 subtle = "2.5"
 # Networking and tunneling
@@ -128,3 +132,6 @@ rand = "0.8"
 
 [workspace]
 
+[[test]]
+name = "security_integration"
+path = "tests/security_integration.rs"

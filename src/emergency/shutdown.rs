@@ -105,7 +105,18 @@ impl EmergencyControls {
     /// Cleanup temporary files and traces
     async fn cleanup_temp_files(&self) -> Result<(), Box<dyn std::error::Error>> {
         info!("Cleaning up temporary files...");
-        
+
+        // ── Gutmann-wipe the entire chats directory ───────────────────────
+        use crate::security::gutmann_wipe::{secure_wipe_dir, WipeMethod};
+        let chats = crate::messager::chats_dir();
+        if chats.exists() {
+            info!("Secure-wiping chats directory: {}", chats.display());
+            match secure_wipe_dir(&chats, WipeMethod::DoD7Pass) {
+                Ok(_)  => info!("Chats directory securely wiped"),
+                Err(e) => warn!("Chats wipe partial (some files may remain): {}", e),
+            }
+        }
+
         // Remove .progress files
         if let Ok(entries) = std::fs::read_dir(".") {
             for entry in entries.flatten() {

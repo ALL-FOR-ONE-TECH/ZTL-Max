@@ -41,7 +41,7 @@ use actix_web::{
     HttpResponse, Responder,
 };
 use futures::StreamExt; // For Multipart handling
-use log::{error, info};
+use log::{error, info, warn};
 use mime_guess::from_path;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -383,7 +383,7 @@ pub async fn index(
 }
 
 // Add authentication check function
-fn is_authenticated(req: &HttpRequest) -> bool {
+pub(crate) fn is_authenticated(req: &HttpRequest) -> bool {
     if let Some(cookie) = req.cookie("ztl_session") {
         return cookie.value() == "authenticated";
     }
@@ -844,7 +844,8 @@ pub async fn upload_files(
             }
         };
         
-        // Stream file content to disk
+        // Buffer entire file in memory so we can DLP-scan before writing to disk
+        let mut file_bytes: Vec<u8> = Vec::new();
         while let Some(chunk) = field.next().await {
             let data = match chunk {
                 Ok(d) => d,
@@ -853,11 +854,24 @@ pub async fn upload_files(
                     return Ok(fs.error_page(500, "Upload failed: error reading data"));
                 }
             };
-            
-            if let Err(e) = file.write_all(&data).await {
-                error!("Error writing file: {}", e);
-                return Ok(fs.error_page(500, "Upload failed: error saving file"));
-            }
+            file_bytes.extend_from_slice(&data);
+        }
+
+        // ── DLP Scan ──────────────────────────────────────────────────────────
+        if let Err(violation) = crate::security::dlp::scan(&file_bytes) {
+            warn!("[UPLOAD] DLP blocked file '{}': {}", filename, violation);
+            return Ok(HttpResponse::Forbidden()
+                .content_type("text/plain")
+                .body(format!(
+                    "Upload blocked: classified content detected in '{}'. {}",
+                    filename, violation
+                )));
+        }
+
+        // Clean — write to disk
+        if let Err(e) = file.write_all(&file_bytes).await {
+            error!("Error writing file: {}", e);
+            return Ok(fs.error_page(500, "Upload failed: error saving file"));
         }
     }
     
