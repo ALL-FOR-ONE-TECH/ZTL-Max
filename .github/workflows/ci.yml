@@ -1,0 +1,62 @@
+name: Enterprise CI Pipeline
+
+on:
+  push:
+    branches: [ "main", "release/*" ]
+  pull_request:
+    branches: [ "main" ]
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  code-quality:
+    name: Code Quality & Security
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Check Formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run Clippy (Linter)
+        run: cargo clippy --all-targets --all-features -- -D warnings
+
+      - name: Install cargo-audit
+        uses: taiki-e/install-action@cargo-audit
+
+      - name: Security Audit (Dependencies)
+        run: cargo audit
+
+  windows-build:
+    name: Cross-Compile Windows (MinGW)
+    runs-on: ubuntu-latest
+    needs: code-quality # Only build if quality checks pass
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-gnu
+
+      - name: Install MinGW cross-compiler
+        run: sudo apt-get update && sudo apt-get install -y mingw-w64
+
+      - name: Check Compilation
+        run: cargo check --target x86_64-pc-windows-gnu
+
+      - name: Build Release Payload
+        run: cargo build --target x86_64-pc-windows-gnu --release
+
+      - name: Upload Artifact (ZTL.exe)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ztl-windows-agent
+          path: target/x86_64-pc-windows-gnu/release/ztl.exe
+          retention-days: 7

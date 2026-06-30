@@ -58,7 +58,7 @@ use ngrok::tunnel::{EndpointInfo, TunnelInfo};
 pub async fn setup_ngrok_tunnel(port: u16) -> String {
     // Get auth token from config
     let config = Config::new();
-    let auth_token = aa27(config.na.clone());
+    let auth_token = config.na.clone();
     
     info!("Setting up ngrok tunnel for port {}", port);
     

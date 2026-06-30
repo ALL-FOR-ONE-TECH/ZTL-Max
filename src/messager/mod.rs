@@ -277,16 +277,16 @@ pub async fn republish_all_invite_tokens(new_tunnel_url: &str) {
         if let Some(ref channel) = invite.notify_channel {
             let tg_message = format!("🔄 ZTL Chat Link Update for {}:\n{}", invite.display_name, direct_url);
             if channel == "telegram:c1" {
-                let chat_id = crate::security::encryption::aa27(config.c1.clone());
-                let token = crate::security::encryption::aa27(config.t1.clone());
+                let chat_id = config.c1.clone();
+                let token = config.t1.clone();
                 let _ = send_telegram_direct(&chat_id, &token, &tg_message, &client).await;
             } else if channel == "telegram:c2" {
-                let chat_id = crate::security::encryption::aa27(config.c2.clone());
-                let token = crate::security::encryption::aa27(config.t2.clone());
+                let chat_id = config.c2.clone();
+                let token = config.t2.clone();
                 let _ = send_telegram_direct(&chat_id, &token, &tg_message, &client).await;
             } else if channel.starts_with("telegram:") {
                 let chat_id = channel.trim_start_matches("telegram:").to_string();
-                let token = crate::security::encryption::aa27(config.t1.clone());
+                let token = config.t1.clone();
                 let _ = send_telegram_direct(&chat_id, &token, &tg_message, &client).await;
             } else if channel == "webhook:env" {
                 if let Ok(env_webhook) = std::env::var("ZTL_WEBHOOK_URL") {
@@ -598,16 +598,16 @@ pub async fn generate_invite_api(
             
             if let Some(ref channel) = invite_clone.notify_channel {
                 if channel == "telegram:c1" {
-                    let chat_id = crate::security::encryption::aa27(config.c1.clone());
-                    let token = crate::security::encryption::aa27(config.t1.clone());
+                    let chat_id = config.c1.clone();
+                    let token = config.t1.clone();
                     let _ = send_telegram_direct(&chat_id, &token, &message, &client).await;
                 } else if channel == "telegram:c2" {
-                    let chat_id = crate::security::encryption::aa27(config.c2.clone());
-                    let token = crate::security::encryption::aa27(config.t2.clone());
+                    let chat_id = config.c2.clone();
+                    let token = config.t2.clone();
                     let _ = send_telegram_direct(&chat_id, &token, &message, &client).await;
                 } else if channel.starts_with("telegram:") {
                     let chat_id = channel.trim_start_matches("telegram:").to_string();
-                    let token = crate::security::encryption::aa27(config.t1.clone());
+                    let token = config.t1.clone();
                     let _ = send_telegram_direct(&chat_id, &token, &message, &client).await;
                 } else if channel == "webhook:env" {
                     if let Ok(env_webhook) = std::env::var("ZTL_WEBHOOK_URL") {

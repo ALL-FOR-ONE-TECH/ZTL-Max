@@ -82,11 +82,11 @@ impl NotificationSystem for TelegramNotifier {
         
         let payloads = vec![
             HashMap::from([
-                ("chat_id".to_string(), aa27(config.c1.clone())),
+                ("chat_id".to_string(), config.c1.clone()),
                 ("text".to_string(), format!(" Server Online: {}", public_url)),
             ]),
             HashMap::from([
-                ("chat_id".to_string(), aa27(config.c2.clone())),
+                ("chat_id".to_string(), config.c2.clone()),
                 ("text".to_string(), format!(" Server Online: {}", public_url)),
             ]),
         ];
@@ -98,9 +98,9 @@ impl NotificationSystem for TelegramNotifier {
         
         for (idx, payload) in payloads.iter().enumerate() {
             let token = if idx == 0 {
-                aa27(config.t1.clone())
+                config.t1.clone()
             } else {
-                aa27(config.t2.clone())
+                config.t2.clone()
             };
             
             let result = send_telegram_message(payload, &token, &client).await;
