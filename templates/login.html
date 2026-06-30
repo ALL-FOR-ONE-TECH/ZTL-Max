@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>ZTL - Login</title>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <style>
@@ -178,17 +178,13 @@
         body {
             font-family: 'Plus Jakarta Sans', sans-serif;
             background: transparent;
-            min-height: 100dvh;
+            min-height: 100vh;
             display: flex;
             justify-content: center;
             align-items: center;
             padding: 1rem;
-            padding-bottom: max(1rem, env(safe-area-inset-bottom));
-            padding-left: max(1rem, env(safe-area-inset-left));
-            padding-right: max(1rem, env(safe-area-inset-right));
             position: relative;
-            overflow-y: auto;
-            overflow-x: hidden;
+            overflow: hidden;
             background-image: radial-gradient(circle at 50% 50%, rgba(13, 14, 33, 0.8) 0%, var(--background) 100%);
         }
 
@@ -353,12 +349,11 @@
             padding: 1rem 1.25rem;
             border: 2px solid var(--input-border);
             border-radius: 0.75rem;
-            font-size: 1rem; /* keeps 1rem on desktop */
+            font-size: 1rem;
             transition: all 0.3s ease;
             color: var(--text-primary);
             background: var(--input-bg);
             box-shadow: var(--shadow-input);
-            -webkit-appearance: none; /* remove iOS default styling */
         }
 
         .form-group input:focus {
@@ -408,20 +403,14 @@
 
         @media (max-width: 768px) {
             .login-container {
-                margin: 0.5rem;
-                padding: 1.75rem;
+                margin: 1rem;
+                padding: 2rem;
             }
         }
 
         @media (max-width: 480px) {
             .login-container {
                 padding: 1.5rem;
-                border-radius: 1rem;
-            }
-
-            /* Prevent iOS auto-zoom on inputs (must be >= 16px on mobile) */
-            .form-group input {
-                font-size: 16px;
             }
             
             .logo {
@@ -429,12 +418,6 @@
                 height: 60px;
                 font-size: 1.5rem;
             }
-        }
-
-        /* Disable float animation when keyboard is up or reduced-motion preferred */
-        @media (prefers-reduced-motion: reduce) {
-            .login-container { animation: fadeIn 0.3s ease-out; }
-            .login-container { animation: none; }
         }
 
         .loading {

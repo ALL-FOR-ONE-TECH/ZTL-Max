@@ -190,7 +190,6 @@ impl ConnectivityMonitor {
                 url if !url.is_empty() => {
                     info!("Successfully reconnected ngrok tunnel on attempt {}", retry);
                     self.current_url = Some(url.clone());
-                    crate::file_operations::file_control::set_tunnel_url(url.clone()).await;
                     return Ok(url);
                 }
                 _ => {
