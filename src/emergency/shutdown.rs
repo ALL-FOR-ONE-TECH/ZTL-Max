@@ -1,20 +1,31 @@
 //! # Emergency Controls
-//! 
+//!
 //! Self-destruct and emergency shutdown capabilities for secure cleanup.
 //! Provides web-based and bot-based kill switches with authentication.
+//!
+//! ## Security hardening (audit fixes)
+//! - Token comparison is constant-time via `subtle::ConstantTimeEq` (no timing oracle)
+//! - Endpoint locks out after 10 failed attempts
+//! - 500 ms artificial delay on every failed attempt
 
 use actix_web::{web, HttpResponse, HttpRequest};
 use log::{info, warn};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
+use tokio::time::Duration;
 
 /// Global shutdown signal
 pub static EMERGENCY_SHUTDOWN: AtomicBool = AtomicBool::new(false);
+
+/// Max failed attempts before the kill endpoint is locked out entirely.
+const MAX_KILL_ATTEMPTS: u32 = 10;
 
 /// Emergency control manager
 pub struct EmergencyControls {
     auth_token: String,
     cleanup_enabled: bool,
+    /// Counts consecutive failed authentication attempts.
+    failed_attempts: AtomicU32,
 }
 
 impl EmergencyControls {
@@ -22,12 +33,29 @@ impl EmergencyControls {
         Self {
             auth_token,
             cleanup_enabled: true,
+            failed_attempts: AtomicU32::new(0),
         }
     }
-    
-    /// Verify authentication token
+
+    /// Verify authentication token using constant-time comparison.
+    /// Locks out after MAX_KILL_ATTEMPTS consecutive failures.
     fn verify_auth(&self, provided_token: &str) -> bool {
-        self.auth_token == provided_token
+        use subtle::ConstantTimeEq;
+        // Lockout check
+        if self.failed_attempts.load(Ordering::Relaxed) >= MAX_KILL_ATTEMPTS {
+            warn!("[KILL] Endpoint locked — too many failed attempts");
+            return false;
+        }
+        // Constant-time comparison — no timing oracle
+        let ok: bool = self.auth_token.as_bytes()
+            .ct_eq(provided_token.as_bytes())
+            .into();
+        if ok {
+            self.failed_attempts.store(0, Ordering::Relaxed); // reset on success
+        } else {
+            self.failed_attempts.fetch_add(1, Ordering::Relaxed);
+        }
+        ok
     }
     
     /// Trigger emergency shutdown
@@ -138,6 +166,27 @@ pub async fn emergency_kill_handler(
     req: HttpRequest,
     controls: web::Data<Arc<EmergencyControls>>,
 ) -> HttpResponse {
+    // ── CSRF Origin check (FIX 5.2) ──
+    let host = req.headers().get("host").and_then(|v| v.to_str().ok());
+    if let (Some(host_val), Some(origin)) = (
+        host,
+        req.headers().get("origin").and_then(|v| v.to_str().ok()),
+    ) {
+        if let Ok(url) = url::Url::parse(origin) {
+            let origin_host = url.host_str().unwrap_or("");
+            let origin_port = url.port_or_known_default().map(|p| p.to_string()).unwrap_or_default();
+            let expected = if origin_port.is_empty() {
+                origin_host.to_string()
+            } else {
+                format!("{}:{}", origin_host, origin_port)
+            };
+            if host_val != expected {
+                warn!("[CSRF] Blocked cross-origin kill POST from {:?}", origin);
+                return HttpResponse::Forbidden().body("Cross-origin request denied");
+            }
+        }
+    }
+
     // Check for authorization header
     let auth_token = match req.headers().get("X-Auth-Token") {
         Some(value) => match value.to_str() {
@@ -147,9 +196,11 @@ pub async fn emergency_kill_handler(
         None => return HttpResponse::Unauthorized().body("Missing auth token"),
     };
     
-    // Verify token
+    // Verify token (constant-time)
     if !controls.verify_auth(auth_token) {
-        warn!("Unauthorized emergency shutdown attempt");
+        warn!("[KILL] Unauthorized shutdown attempt — bad token");
+        // Artificial delay: makes brute-force timing impractical
+        tokio::time::sleep(Duration::from_millis(500)).await;
         return HttpResponse::Unauthorized().body("Invalid credentials");
     }
     

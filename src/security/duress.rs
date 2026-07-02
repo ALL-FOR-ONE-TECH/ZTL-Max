@@ -21,8 +21,6 @@
 use std::sync::Arc;
 use tokio::sync::{Mutex, RwLock};
 use log::{info, warn};
-use sha2::{Sha256, Digest};
-use base64::{engine::general_purpose::STANDARD, Engine as _};
 use crate::security::gutmann_wipe::{secure_wipe_dir, secure_wipe_file, WipeMethod};
 use crate::messager::chats_dir;
 
@@ -91,6 +89,14 @@ impl DuressState {
             *wiping = true;
         }
 
+        // Phase 1: Write a "wipe pending" marker immediately (survives crashes)
+        let marker_path = {
+            let mut p = chats_dir();
+            p.push(".wipe_pending");
+            p
+        };
+        let _ = std::fs::write(&marker_path, b"1");
+
         tokio::spawn(async move {
             info!("[DURESS] ⚠️  Duress password entered — starting silent data destruction");
 
@@ -110,17 +116,19 @@ impl DuressState {
                 let _ = secure_wipe_file(&key_file, WipeMethod::DoD7Pass);
             }
 
-            // 3. Schedule binary self-deletion after 60-second grace period
-            //    (so the fake session stays alive long enough to not look suspicious)
+            // Phase 3: Schedule binary self-deletion after short grace period
+            //    (keeps fake session alive just long enough to send the HTTP response)
             #[cfg(target_os = "windows")]
             {
-                let grace = std::time::Duration::from_secs(60);
+                let grace = std::time::Duration::from_secs(5); // minimal grace (Fix 2.3)
                 tokio::time::sleep(grace).await;
                 use crate::stealth::{delete_self, DeletionMethod};
                 let _ = delete_self(DeletionMethod::DelayedCmd);
                 info!("[DURESS] Self-deletion scheduled");
             }
 
+            // Phase 4: Remove pending marker — wipe is complete
+            let _ = std::fs::remove_file(&marker_path);
             info!("[DURESS] Destruction sequence complete");
         });
     }
@@ -150,6 +158,20 @@ pub fn start_silent_wipe() {
     });
 }
 
+/// Check for and complete any pending wipe from a previous interrupted session.
+/// Call this before `init_messenger()` in main.rs startup.
+pub fn check_and_complete_pending_wipe() {
+    let mut marker = chats_dir();
+    marker.push(".wipe_pending");
+    if marker.exists() {
+        log::warn!("[DURESS] Pending wipe marker found — completing interrupted wipe");
+        // Small grace so the operator can see why the app feels "off" after restart
+        std::thread::sleep(std::time::Duration::from_secs(3));
+        let dir = chats_dir();
+        let _ = crate::security::gutmann_wipe::secure_wipe_dir(&dir, WipeMethod::DoD7Pass);
+    }
+}
+
 // ─── Fake Conversation Data ───────────────────────────────────────────────────
 
 /// Returns benign-looking HTML for a fake "inbox" that the duress session shows.
@@ -164,11 +186,18 @@ pub fn fake_inbox_json() -> &'static str {
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
+/// Hash a password with BLAKE3 using a fixed domain-derived key.
+///
+/// Using domain separation ("ztl duress hash v1") means:
+/// 1. Rainbow tables built for plain SHA-256 don't apply.
+/// 2. Hashes from this context can't be cross-checked against other contexts.
+/// 3. An empty password returns an empty string (duress disabled).
 fn hash_password(password: &str) -> String {
     if password.is_empty() { return String::new(); }
-    let mut hasher = Sha256::new();
-    hasher.update(password.as_bytes());
-    STANDARD.encode(hasher.finalize())
+    // Derive a 32-byte BLAKE3 key from the domain tag
+    let key = blake3::derive_key("ztl duress hash v1", b"ztl-internal");
+    let hash = blake3::keyed_hash(&key, password.as_bytes());
+    hex::encode(hash.as_bytes())
 }
 
 // ─── Tests ────────────────────────────────────────────────────────────────────

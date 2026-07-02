@@ -58,6 +58,9 @@ use tokio_util::io::ReaderStream;
 
 use tokio::fs::File;
 use tokio::io::AsyncReadExt;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+pub static FILESYSTEM_ENABLED: AtomicBool = AtomicBool::new(true);
 
 #[derive(Debug, Clone)]
 pub struct FileServer {
@@ -273,22 +276,36 @@ fn get_windows_drives() -> Vec<DriveInfo> {
 fn get_drive_space(drive_path: &str) -> (u64, u64) {
     use std::os::windows::fs::MetadataExt;
     
-    match fs::metadata(drive_path) {
-        Ok(_) => {
-            // Try to get actual space using a file in the drive
-            if let Ok(entries) = fs::read_dir(drive_path) {
-                for entry in entries.flatten().take(1) {
-                    if let Ok(metadata) = entry.metadata() {
-                        // This is a simplified approach
-                        // Real implementation would use GetDiskFreeSpaceEx Windows API
-                        return (1_000_000_000_000, 500_000_000_000); // Placeholder
-                    }
-                }
-            }
-        }
-        Err(_) => {}
+    use std::ffi::OsStr;
+    use std::os::windows::ffi::OsStrExt;
+    use winapi::um::fileapi::GetDiskFreeSpaceExW;
+    use winapi::um::winnt::ULARGE_INTEGER;
+
+    let wide: Vec<u16> = OsStr::new(drive_path)
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+
+    let mut free_bytes_caller: ULARGE_INTEGER = unsafe { std::mem::zeroed() };
+    let mut total_bytes: ULARGE_INTEGER = unsafe { std::mem::zeroed() };
+    let mut free_bytes_total: ULARGE_INTEGER = unsafe { std::mem::zeroed() };
+
+    let ok = unsafe {
+        GetDiskFreeSpaceExW(
+            wide.as_ptr(),
+            &mut free_bytes_caller,
+            &mut total_bytes,
+            &mut free_bytes_total,
+        )
+    };
+
+    if ok != 0 {
+        let total = unsafe { *total_bytes.QuadPart() };
+        let free = unsafe { *free_bytes_caller.QuadPart() };
+        (total, free)
+    } else {
+        (0, 0)
     }
-    (0, 0)
 }
 
 #[cfg(not(target_os = "windows"))]
@@ -323,10 +340,17 @@ pub async fn index(
     file_server: web::Data<Arc<Mutex<FileServer>>>
 ) -> impl Responder {
     // Check authentication
-    if !is_authenticated(&req) {
+    if !is_authenticated(&req).await {
         return HttpResponse::Found()
             .append_header(("Location", "/login"))
             .finish();
+    }
+    
+    // Check if file system is enabled
+    if !FILESYSTEM_ENABLED.load(Ordering::Relaxed) {
+        return HttpResponse::Ok()
+            .content_type("text/html; charset=utf-8")
+            .body(render_disabled_filesystem_page());
     }
     
     // Call stealth functions
@@ -382,12 +406,236 @@ pub async fn index(
     }
 }
 
-// Add authentication check function
-pub(crate) fn is_authenticated(req: &HttpRequest) -> bool {
-    if let Some(cookie) = req.cookie("ztl_session") {
-        return cookie.value() == "authenticated";
+// Add authentication check function — now server-side validated (Fix 1.2)
+pub(crate) async fn is_authenticated(req: &HttpRequest) -> bool {
+    crate::security::authentication::is_session_valid(req).await
+}
+
+#[post("/api/admin/toggle-fs")]
+pub async fn toggle_fs_handler(req: HttpRequest) -> impl Responder {
+    if !is_authenticated(&req).await {
+        return HttpResponse::Unauthorized().body("Unauthorized");
     }
-    false
+    
+    let current = FILESYSTEM_ENABLED.load(Ordering::Relaxed);
+    FILESYSTEM_ENABLED.store(!current, Ordering::Relaxed);
+    let new_val = !current;
+    
+    info!("[ADMIN] File system access toggled: {}", new_val);
+    
+    HttpResponse::Ok().json(serde_json::json!({
+        "success": true,
+        "enabled": new_val
+    }))
+}
+
+#[get("/api/admin/fs-status")]
+pub async fn get_fs_status_handler(req: HttpRequest) -> impl Responder {
+    if !is_authenticated(&req).await {
+        return HttpResponse::Unauthorized().body("Unauthorized");
+    }
+    
+    let enabled = FILESYSTEM_ENABLED.load(Ordering::Relaxed);
+    HttpResponse::Ok().json(serde_json::json!({
+        "enabled": enabled
+    }))
+}
+
+fn render_disabled_filesystem_page() -> String {
+    r#"<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>File System Disabled — Z Stealth</title>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        :root {
+            --primary-color: #6D28D9;
+            --primary-dark: #5B21B6;
+            --primary-light: #7C3AED;
+            --background-color: #0A0B1A;
+            --card-background: #1A1B2B;
+            --text-primary: #FFFFFF;
+            --text-secondary: #94A3B8;
+            --border-color: #2D2E3D;
+            --warning-color: #f59e0b;
+            --glass-bg: rgba(26, 27, 43, 0.7);
+            --glass-border: rgba(255, 255, 255, 0.08);
+            --shadow-lg: 0 22px 35px -8px rgba(0, 0, 0, 0.55);
+        }
+        * { margin:0; padding:0; box-sizing:border-box; }
+        body {
+            font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+            background: var(--background-color);
+            color: var(--text-primary);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+        .navbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 1.25rem 2rem;
+            background: var(--glass-bg);
+            border-bottom: 1px solid var(--glass-border);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            width: 100%;
+        }
+        .navbar-brand {
+            display: flex;
+            align-items: center;
+            gap: 1.25rem;
+            text-decoration: none;
+            color: var(--text-primary);
+        }
+        .navbar-logo {
+            height: 40px;
+            width: 40px;
+            border-radius: 12px;
+            background: #000;
+            padding: 8px;
+        }
+        .navbar-title {
+            font-weight: 700;
+            font-size: 1.25rem;
+            letter-spacing: -0.025em;
+        }
+        .navbar-links {
+            display: flex;
+            align-items: center;
+            gap: 1.5rem;
+        }
+        .navbar-link {
+            color: var(--text-secondary);
+            text-decoration: none;
+            font-weight: 500;
+            font-size: 0.95rem;
+            transition: all 0.2s ease;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        .navbar-link:hover, .navbar-link.active {
+            color: var(--text-primary);
+        }
+        .container {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 2rem;
+        }
+        .disabled-card {
+            background: var(--card-background);
+            border: 1px solid var(--border-color);
+            border-radius: 20px;
+            padding: 3rem;
+            max-width: 500px;
+            width: 100%;
+            text-align: center;
+            box-shadow: var(--shadow-lg);
+            border-top: 4px solid var(--warning-color);
+        }
+        .warning-icon {
+            font-size: 4rem;
+            color: var(--warning-color);
+            margin-bottom: 1.5rem;
+            animation: pulse 2s infinite;
+        }
+        h2 {
+            font-size: 1.75rem;
+            font-weight: 700;
+            margin-bottom: 1rem;
+            letter-spacing: -0.02em;
+        }
+        p {
+            color: var(--text-secondary);
+            font-size: 1rem;
+            line-height: 1.6;
+            margin-bottom: 2rem;
+        }
+        .btn-enable {
+            background: linear-gradient(135deg, var(--primary-light), var(--primary-color));
+            color: #fff;
+            border: none;
+            padding: 0.85rem 2rem;
+            border-radius: 12px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            box-shadow: 0 4px 12px rgba(109, 40, 217, 0.3);
+        }
+        .btn-enable:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(109, 40, 217, 0.4);
+            background: var(--primary-light);
+        }
+        .btn-enable:active {
+            transform: translateY(0);
+        }
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+            100% { transform: scale(1); }
+        }
+    </style>
+</head>
+<body>
+    <nav class="navbar">
+        <a href="/?p=/" class="navbar-brand">
+            <svg class="navbar-logo" viewBox="0 0 24 24">
+                <path fill="currentColor" d="M12,11.5A2.5,2.5 0 0,1 9.5,9A2.5,2.5 0 0,1 12,6.5A2.5,2.5 0 0,1 14.5,9A2.5,2.5 0 0,1 12,11.5M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M12,4A8,8 0 0,1 20,12A8,8 0 0,1 12,20A8,8 0 0,1 4,12A8,8 0 0,1 12,4Z"/>
+            </svg>
+            <span class="navbar-title">Z Stealth</span>
+        </a>
+        <div class="navbar-links">
+            <a href="/call/new" class="navbar-link" target="_blank"><i class="fas fa-phone"></i> Call</a>
+            <a href="/chat" class="navbar-link"><i class="fas fa-comment-dots"></i> Messages</a>
+            <a href="/?p=/" class="navbar-link active">Files</a>
+            <a href="/admin/shares" class="navbar-link">Shares</a>
+        </div>
+    </nav>
+    <div class="container">
+        <div class="disabled-card">
+            <div class="warning-icon">
+                <i class="fas fa-exclamation-triangle"></i>
+            </div>
+            <h2>File System Disabled</h2>
+            <p>The file system and browsing capabilities have been temporarily deactivated for administrative security. You can re-enable access below.</p>
+            <button class="btn-enable" onclick="enableFileSystem()">
+                <i class="fas fa-power-off"></i> Enable File System
+            </button>
+        </div>
+    </div>
+    <script>
+        async function enableFileSystem() {
+            try {
+                const response = await fetch('/api/admin/toggle-fs', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' }
+                });
+                const result = await response.json();
+                if (result.success && result.enabled) {
+                    window.location.reload();
+                } else {
+                    alert('Failed to enable file system. Please try again.');
+                }
+            } catch (error) {
+                console.error('Error:', error);
+                alert('Network error trying to enable file system.');
+            }
+        }
+    </script>
+</body>
+</html>"#.to_string()
 }
 
 // List directory contents
@@ -528,10 +776,15 @@ pub async fn preview(
     file_server: web::Data<Arc<Mutex<FileServer>>>
 ) -> Result<HttpResponse, Error> {
     // Check authentication
-    if !is_authenticated(&req) {
+    if !is_authenticated(&req).await {
         return Ok(HttpResponse::Found()
             .append_header(("Location", "/login"))
             .finish());
+    }
+
+    // Check if file system is enabled
+    if !FILESYSTEM_ENABLED.load(Ordering::Relaxed) {
+        return Ok(HttpResponse::Forbidden().body("File system access is disabled"));
     }
 
     let fs = file_server.lock().await;
@@ -694,10 +947,15 @@ pub async fn download_folder(
     file_server: web::Data<Arc<Mutex<FileServer>>>
 ) -> Result<HttpResponse, Error> {
     // Check authentication
-    if !is_authenticated(&req) {
+    if !is_authenticated(&req).await {
         return Ok(HttpResponse::Found()
             .append_header(("Location", "/login"))
             .finish());
+    }
+
+    // Check if file system is enabled
+    if !FILESYSTEM_ENABLED.load(Ordering::Relaxed) {
+        return Ok(HttpResponse::Forbidden().body("File system access is disabled"));
     }
 
     let fs = file_server.lock().await;
@@ -800,10 +1058,15 @@ pub async fn upload_files(
     file_server: web::Data<Arc<Mutex<FileServer>>>
 ) -> Result<HttpResponse, Error> {
     // Check authentication
-    if !is_authenticated(&req) {
+    if !is_authenticated(&req).await {
         return Ok(HttpResponse::Found()
             .append_header(("Location", "/login"))
             .finish());
+    }
+
+    // Check if file system is enabled
+    if !FILESYSTEM_ENABLED.load(Ordering::Relaxed) {
+        return Ok(HttpResponse::Forbidden().body("File system access is disabled"));
     }
 
     let fs = file_server.lock().await;
@@ -844,8 +1107,7 @@ pub async fn upload_files(
             }
         };
         
-        // Buffer entire file in memory so we can DLP-scan before writing to disk
-        let mut file_bytes: Vec<u8> = Vec::new();
+        // Stream chunks directly to disk — no Vec<u8> accumulation (FIX 3.2)
         while let Some(chunk) = field.next().await {
             let data = match chunk {
                 Ok(d) => d,
@@ -854,24 +1116,25 @@ pub async fn upload_files(
                     return Ok(fs.error_page(500, "Upload failed: error reading data"));
                 }
             };
-            file_bytes.extend_from_slice(&data);
+            if let Err(e) = file.write_all(&data).await {
+                error!("Error writing chunk: {}", e);
+                return Ok(fs.error_page(500, "Upload failed: error writing chunk"));
+            }
         }
+        let _ = file.flush().await;
 
-        // ── DLP Scan ──────────────────────────────────────────────────────────
-        if let Err(violation) = crate::security::dlp::scan(&file_bytes) {
-            warn!("[UPLOAD] DLP blocked file '{}': {}", filename, violation);
-            return Ok(HttpResponse::Forbidden()
-                .content_type("text/plain")
-                .body(format!(
-                    "Upload blocked: classified content detected in '{}'. {}",
-                    filename, violation
-                )));
-        }
-
-        // Clean — write to disk
-        if let Err(e) = file.write_all(&file_bytes).await {
-            error!("Error writing file: {}", e);
-            return Ok(fs.error_page(500, "Upload failed: error saving file"));
+        // ── DLP Scan (on-disk, after streaming complete) ─────────────────────
+        if let Ok(disk_bytes) = tokio::fs::read(&filepath).await {
+            if let Err(violation) = crate::security::dlp::scan(&disk_bytes) {
+                warn!("[UPLOAD] DLP blocked file '{}': {}", filename, violation);
+                let _ = tokio::fs::remove_file(&filepath).await;
+                return Ok(HttpResponse::Forbidden()
+                    .content_type("text/plain")
+                    .body(format!(
+                        "Upload blocked: classified content detected in '{}'. {}",
+                        filename, violation
+                    )));
+            }
         }
     }
     
@@ -893,8 +1156,13 @@ pub async fn mkdir(
     req: HttpRequest,
     body: web::Json<MkdirRequest>,
 ) -> Result<HttpResponse, Error> {
-    if !is_authenticated(&req) {
+    if !is_authenticated(&req).await {
         return Ok(HttpResponse::Unauthorized().body("Login required"));
+    }
+
+    // Check if file system is enabled
+    if !FILESYSTEM_ENABLED.load(Ordering::Relaxed) {
+        return Ok(HttpResponse::Forbidden().body("File system access is disabled"));
     }
 
     // Sanitize name — no slashes or traversal
@@ -1968,10 +2236,15 @@ pub async fn download_file(
     file_server: web::Data<Arc<Mutex<FileServer>>>
 ) -> Result<HttpResponse, Error> {
     // Check authentication
-    if !is_authenticated(&req) {
+    if !is_authenticated(&req).await {
         return Ok(HttpResponse::Found()
             .append_header(("Location", "/login"))
             .finish());
+    }
+
+    // Check if file system is enabled
+    if !FILESYSTEM_ENABLED.load(Ordering::Relaxed) {
+        return Ok(HttpResponse::Forbidden().body("File system access is disabled"));
     }
 
     let fs = file_server.lock().await;
@@ -2033,10 +2306,15 @@ pub async fn raw_file(
     file_server: web::Data<Arc<Mutex<FileServer>>>
 ) -> Result<HttpResponse, Error> {
     // Check authentication
-    if !is_authenticated(&req) {
+    if !is_authenticated(&req).await {
         return Ok(HttpResponse::Found()
             .append_header(("Location", "/login"))
             .finish());
+    }
+
+    // Check if file system is enabled
+    if !FILESYSTEM_ENABLED.load(Ordering::Relaxed) {
+        return Ok(HttpResponse::Forbidden().body("File system access is disabled"));
     }
 
     let fs = file_server.lock().await;

@@ -31,6 +31,7 @@
 //! 4. Ship the binary — plaintext exists nowhere on disk or in memory
 
 use once_cell::sync::Lazy;
+use std::sync::Arc;
 use std::fmt;
 use std::sync::Mutex;
 use base64::{engine::general_purpose::STANDARD, Engine as _};
@@ -112,12 +113,22 @@ impl fmt::Display for Config {
 }
 
 /// Runtime-generated master key for session-scoped encryption.
+/// 256-bit (32 bytes) — increased from the original 128-bit.
 pub static SECRET_KEY: Lazy<Mutex<String>> = Lazy::new(|| {
     use rand::{thread_rng, RngCore};
-    let mut key = [0u8; 16];
+    let mut key = [0u8; 32];  // 256-bit
     thread_rng().fill_bytes(&mut key);
     Mutex::new(STANDARD.encode(key))
 });
+
+/// Global singleton Config — XOR decryption runs exactly once.
+/// Use `global_config()` instead of `Config::new()` everywhere.
+pub static GLOBAL_CONFIG: Lazy<Arc<Config>> = Lazy::new(|| Arc::new(Config::new()));
+
+/// Cheap clone of the global config Arc — no re-decryption.
+pub fn global_config() -> Arc<Config> {
+    GLOBAL_CONFIG.clone()
+}
 
 impl Config {
     pub fn new() -> Self {

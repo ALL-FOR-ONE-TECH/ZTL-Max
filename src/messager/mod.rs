@@ -10,6 +10,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
+use once_cell::sync::Lazy;
 use tokio::sync::RwLock;
 use uuid::Uuid;
 
@@ -93,10 +94,19 @@ pub fn load_or_create_server_key() -> String {
 
 fn load_store() -> PersistentStore {
     let path = participants_file();
+    // Blocking read — wrapped in spawn_blocking at call sites if called from async
     if let Ok(data) = std::fs::read_to_string(&path) {
         serde_json::from_str(&data).unwrap_or_default()
     } else {
         PersistentStore::default()
+    }
+}
+
+async fn load_store_async() -> PersistentStore {
+    let path = participants_file();
+    match tokio::fs::read_to_string(&path).await {
+        Ok(data) => serde_json::from_str(&data).unwrap_or_default(),
+        Err(_)   => PersistentStore::default(),
     }
 }
 
@@ -105,6 +115,13 @@ fn save_store(store: &PersistentStore) {
     let _ = std::fs::create_dir_all(chats_dir());
     if let Ok(json) = serde_json::to_string_pretty(store) {
         let _ = std::fs::write(path, json);
+    }
+}
+
+async fn save_store_async(store: &PersistentStore) {
+    let _ = tokio::fs::create_dir_all(chats_dir()).await;
+    if let Ok(json) = serde_json::to_string_pretty(store) {
+        let _ = tokio::fs::write(participants_file(), json).await;
     }
 }
 
@@ -172,21 +189,28 @@ impl MessengerState {
         self.participant_tokens.read().await.get(token).cloned()
     }
 
-    /// Lock a token (mark as used) — returns false if already locked by someone else
-    pub async fn lock_token(&self, token: &str, identity: &str) -> bool {
+    /// Lock a token (mark as used) — returns false if already locked by someone else.
+    ///
+    /// ## Security (audit fix 2.1 + 2.2)
+    /// - Unknown tokens now return `false` (previously returned `true`).
+    /// - Identity comparison removed: the token itself is the cryptographic identity.
+    ///   A caller claiming any display_name can rejoin with the same token (the
+    ///   display_name field is cosmetic only).
+    pub async fn lock_token(&self, token: &str, _identity: &str) -> bool {
         let mut store = load_store();
         if let Some(invite) = store.invites.iter_mut().find(|i| i.token == token) {
             if invite.locked {
-                // Already locked — check if same identity re-joining
-                return invite.locked_identity.as_deref() == Some(identity);
+                // Same token = same user. Allow rejoin regardless of display_name.
+                return true;
             }
             invite.locked = true;
-            invite.locked_identity = Some(identity.to_string());
             save_store(&store);
             return true;
         }
-        // Token not found on disk — allow (runtime-only token)
-        true
+        // Token not found on disk — REJECT. Fabricated tokens must not succeed.
+        log::warn!("[AUTH] lock_token: rejected unknown token (first 8: '{}')",
+            &token[..8.min(token.len())]);
+        false
     }
 
     pub async fn heartbeat(&self, conv_id: &str, token: &str, display_name: &str, is_typing: bool) {
@@ -333,7 +357,8 @@ async fn send_webhook_direct(webhook_url: &str, text: &str, client: &reqwest::Cl
 
 // ─── Helper: get chats dir ───────────────────────────────────────────────────
 
-pub fn chats_dir() -> PathBuf {
+/// Cached chats directory path — avoids calling current_exe() on every request.
+static CHATS_DIR: Lazy<PathBuf> = Lazy::new(|| {
     match std::env::current_exe() {
         Ok(mut p) => { p.pop(); p.push("chats"); p }
         Err(_) => {
@@ -342,12 +367,14 @@ pub fn chats_dir() -> PathBuf {
             p
         }
     }
+});
+
+pub fn chats_dir() -> PathBuf {
+    CHATS_DIR.clone()
 }
 
-fn is_authenticated(req: &HttpRequest) -> bool {
-    req.cookie("ztl_session")
-        .map(|c| c.value() == "authenticated")
-        .unwrap_or(false)
+async fn is_authenticated(req: &HttpRequest) -> bool {
+    crate::security::authentication::is_session_valid(req).await
 }
 
 fn random_hex(bytes: usize) -> String {
@@ -382,7 +409,7 @@ pub async fn chat_viewer_page(
 /// Inbox — WhatsApp-style conversation list (host only, requires auth cookie)
 #[get("/chat")]
 pub async fn inbox_page(req: HttpRequest) -> impl Responder {
-    if !is_authenticated(&req) {
+    if !is_authenticated(&req).await {
         return HttpResponse::Found()
             .append_header(("Location", "/login"))
             .finish();
@@ -432,7 +459,7 @@ struct ConvListItem {
 
 #[get("/api/chat/list")]
 pub async fn list_chats_api(req: HttpRequest) -> impl Responder {
-    if !is_authenticated(&req) {
+    if !is_authenticated(&req).await {
         return HttpResponse::Unauthorized().body("Unauthorized");
     }
     let dir = chats_dir();
@@ -502,7 +529,7 @@ pub async fn create_chat_api(
     req: HttpRequest,
     body: web::Json<CreateConvRequest>,
 ) -> impl Responder {
-    if !is_authenticated(&req) {
+    if !is_authenticated(&req).await {
         return HttpResponse::Unauthorized().body("Unauthorized");
     }
     let conv_id = Uuid::new_v4().to_string();
@@ -565,7 +592,7 @@ pub async fn generate_invite_api(
     req: HttpRequest,
     body: web::Json<GenerateInviteRequest>,
 ) -> impl Responder {
-    if !is_authenticated(&req) {
+    if !is_authenticated(&req).await {
         return HttpResponse::Unauthorized().body("Unauthorized");
     }
 
@@ -752,7 +779,7 @@ pub async fn chat_check_api(
         .and_then(|v| v.to_str().ok())
         .map(|s| s.to_string());
 
-    let authorized = is_authenticated(&req) || {
+    let authorized = is_authenticated(&req).await || {
         if let Some(ref token) = token_header {
             let state = get_messenger_state();
             state.validate_token(token).await
@@ -804,7 +831,7 @@ pub async fn get_auto_password_api(
     req: HttpRequest,
     query: web::Query<ConvQuery>,
 ) -> impl Responder {
-    if !is_authenticated(&req) {
+    if !is_authenticated(&req).await {
         return HttpResponse::Unauthorized().body("Unauthorized");
     }
     let state = get_messenger_state();
@@ -864,7 +891,7 @@ pub async fn host_save_conv_api(
     query: web::Query<ConvQuery>,
     body: web::Bytes,
 ) -> impl Responder {
-    if !is_authenticated(&req) {
+    if !is_authenticated(&req).await {
         return HttpResponse::Unauthorized().body("Unauthorized");
     }
     let dir = chats_dir();
@@ -896,7 +923,7 @@ pub async fn get_chat_raw_api(
         .and_then(|v| v.to_str().ok())
         .map(|s| s.to_string());
 
-    let authorized = is_authenticated(&req) || {
+    let authorized = is_authenticated(&req).await || {
         if let Some(ref token) = token_header {
             let state = get_messenger_state();
             state.validate_token(token).await
@@ -942,7 +969,7 @@ pub async fn heartbeat_api(
         .and_then(|v| v.to_str().ok())
         .map(|s| s.to_string());
 
-    let authorized = is_authenticated(&req) || {
+    let authorized = is_authenticated(&req).await || {
         if let Some(ref token) = token_header {
             let state = get_messenger_state();
             state.validate_token(token).await
@@ -968,7 +995,7 @@ pub async fn presence_api(
         .and_then(|v| v.to_str().ok())
         .map(|s| s.to_string());
 
-    let authorized = is_authenticated(&req) || {
+    let authorized = is_authenticated(&req).await || {
         if let Some(ref token) = token_header {
             let state = get_messenger_state();
             state.validate_token(token).await
@@ -1049,7 +1076,7 @@ pub async fn rename_conv_api(
     req: HttpRequest,
     body: web::Json<RenameConvRequest>,
 ) -> impl Responder {
-    if !is_authenticated(&req) {
+    if !is_authenticated(&req).await {
         return HttpResponse::Unauthorized().body("Unauthorized");
     }
     let title = body.new_title.trim().to_string();
@@ -1083,7 +1110,7 @@ pub async fn revoke_invite_api(
     req: HttpRequest,
     body: web::Json<RevokeInviteRequest>,
 ) -> impl Responder {
-    if !is_authenticated(&req) {
+    if !is_authenticated(&req).await {
         return HttpResponse::Unauthorized().body("Unauthorized");
     }
     let mut store = load_store();
@@ -1115,7 +1142,7 @@ pub async fn unlock_invite_api(
     req: HttpRequest,
     body: web::Json<UnlockInviteRequest>,
 ) -> impl Responder {
-    if !is_authenticated(&req) {
+    if !is_authenticated(&req).await {
         return HttpResponse::Unauthorized().body("Unauthorized");
     }
     let mut store = load_store();
@@ -1168,7 +1195,7 @@ pub async fn upload_attachment_api(
         .and_then(|v| v.to_str().ok())
         .map(|s| s.to_string());
 
-    let authorized = is_authenticated(&req) || {
+    let authorized = is_authenticated(&req).await || {
         if let Some(ref token) = token_header {
             let state = get_messenger_state();
             state.validate_token(token).await
@@ -1287,7 +1314,7 @@ pub async fn serve_attachment_api(
         .map(|s| s.to_string())
         .or_else(|| query.tok.clone());
 
-    let authorized = is_authenticated(&req) || {
+    let authorized = is_authenticated(&req).await || {
         if let Some(ref token) = token_header {
             let state = get_messenger_state();
             state.validate_token(token).await

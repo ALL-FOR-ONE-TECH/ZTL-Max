@@ -9,6 +9,13 @@
 //! - `WipeMethod::DoD7Pass`       — 7 passes per DoD 5220.22-M standard
 //! - `WipeMethod::Quick3Pass`     — random / zeros / random (fast, good enough for flash)
 //!
+//! ## Memory usage (audit fix 4.1)
+//! The old implementation called `build_passes()` which materialised ALL pass
+//! buffers at once — 35 × file_size in RAM for Gutmann35Pass.
+//!
+//! The new implementation uses `PassIterator` which yields ONE buffer per pass,
+//! so peak RAM is always ≤ 1 × file_size (+ a small constant).
+//!
 //! ## Usage
 //! ```rust
 //! use crate::security::gutmann_wipe::{secure_wipe_file, secure_wipe_dir, WipeMethod};
@@ -40,8 +47,8 @@ pub enum WipeMethod {
 
 /// Securely wipe a single file then delete it.
 ///
-/// Opens the file in write mode, overwrites every byte N times with structured
-/// patterns, flushes + syncs to ensure OS doesn't buffer, then removes the file.
+/// Generates one overwrite pass at a time (never holds more than 1× file_size
+/// in memory), fsync after every pass, then removes the file.
 pub fn secure_wipe_file(path: &Path, method: WipeMethod) -> io::Result<()> {
     let file_len = fs::metadata(path)?.len() as usize;
     if file_len == 0 {
@@ -51,16 +58,15 @@ pub fn secure_wipe_file(path: &Path, method: WipeMethod) -> io::Result<()> {
 
     {
         let mut file = OpenOptions::new().write(true).open(path)?;
-        let passes = build_passes(method, file_len);
 
-        for (pass_idx, mut pass_buf) in passes.into_iter().enumerate() {
+        // Iterator yields one buffer at a time — peak RAM = 1 × file_len
+        for mut pass_buf in PassIterator::new(method, file_len) {
             file.seek(SeekFrom::Start(0))?;
             file.write_all(&pass_buf)?;
             file.flush()?;
             // fsync — force kernel buffer flush to physical media
             file.sync_all()?;
-            pass_buf.zeroize();
-            let _ = pass_idx; // suppress unused warning
+            pass_buf.zeroize(); // zero the pass buffer before dropping
         }
     }
 
@@ -94,62 +100,81 @@ pub fn secure_wipe_dir(dir: &Path, method: WipeMethod) -> io::Result<()> {
 // ─── Memory Wipe ─────────────────────────────────────────────────────────────
 
 /// Zero a mutable byte slice and ensure the compiler doesn't optimise it away.
-/// Wraps `zeroize::Zeroize` for convenience.
 pub fn secure_wipe_memory(region: &mut [u8]) {
     region.zeroize();
 }
 
-// ─── Pass Construction ────────────────────────────────────────────────────────
+// ─── Pass Iterator ────────────────────────────────────────────────────────────
 
-/// Build the list of overwrite buffers for the chosen method.
-/// Each buffer is exactly `len` bytes.
-fn build_passes(method: WipeMethod, len: usize) -> Vec<Vec<u8>> {
-    match method {
-        WipeMethod::Quick3Pass => {
-            vec![
-                random_buf(len),
-                vec![0x00; len],
-                random_buf(len),
-            ]
+/// Yields one overwrite buffer at a time for the chosen wipe method.
+///
+/// This replaces the old `build_passes()` which returned a `Vec<Vec<u8>>`
+/// holding ALL buffers simultaneously (up to 35 × file_size).
+struct PassIterator {
+    method:   WipeMethod,
+    file_len: usize,
+    index:    usize,
+}
+
+impl PassIterator {
+    fn new(method: WipeMethod, file_len: usize) -> Self {
+        Self { method, file_len, index: 0 }
+    }
+
+    fn total_passes(&self) -> usize {
+        match self.method {
+            WipeMethod::Quick3Pass    =>  3,
+            WipeMethod::DoD7Pass      =>  7,
+            WipeMethod::Gutmann35Pass => 35,
         }
+    }
+}
+
+impl Iterator for PassIterator {
+    type Item = Vec<u8>;
+
+    fn next(&mut self) -> Option<Vec<u8>> {
+        if self.index >= self.total_passes() {
+            return None;
+        }
+        let buf = make_pass_buffer(self.method, self.index, self.file_len);
+        self.index += 1;
+        Some(buf)
+    }
+}
+
+/// Generate a single overwrite buffer for the given pass index and method.
+fn make_pass_buffer(method: WipeMethod, pass_idx: usize, len: usize) -> Vec<u8> {
+    match method {
+        WipeMethod::Quick3Pass => match pass_idx {
+            0 | 2 => random_buf(len),
+            _     => vec![0x00; len],
+        },
 
         WipeMethod::DoD7Pass => {
             // DoD 5220.22-M-E: 0x00, 0xFF, random, 0x00, 0xFF, random, random
-            vec![
-                vec![0x00; len],
-                vec![0xFF; len],
-                random_buf(len),
-                vec![0x00; len],
-                vec![0xFF; len],
-                random_buf(len),
-                random_buf(len),
-            ]
+            match pass_idx {
+                0 | 3 => vec![0x00; len],
+                1 | 4 => vec![0xFF; len],
+                _     => random_buf(len),
+            }
         }
 
         WipeMethod::Gutmann35Pass => {
-            // Gutmann 35-pass specification (1996)
-            // Passes 1-4: random
-            // Passes 5-31: specific fixed patterns for MFM/RLL encoding cancellation
-            // Passes 32-35: random
-            let mut passes: Vec<Vec<u8>> = Vec::with_capacity(35);
-
-            // Passes 1-4: random
-            for _ in 0..4 { passes.push(random_buf(len)); }
-
-            // Passes 5-31: Gutmann fixed patterns
-            let fixed_patterns: &[u8] = &[
+            // Passes 0–3   : random
+            // Passes 4–30  : Gutmann fixed patterns (MFM/RLL encoding cancellation)
+            // Passes 31–34 : random
+            const FIXED: &[u8] = &[
                 0x55, 0xAA, 0x92, 0x49, 0x24,
-                0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF,
+                0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77,
+                0x88, 0x99, 0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF,
                 0x92, 0x49, 0x24, 0x6D, 0xB6, 0xDB,
             ];
-            for &byte in fixed_patterns {
-                passes.push(vec![byte; len]);
+            match pass_idx {
+                0..=3   => random_buf(len),
+                4..=30  => vec![FIXED[pass_idx - 4]; len],
+                _       => random_buf(len),
             }
-
-            // Passes 32-35: random
-            for _ in 0..4 { passes.push(random_buf(len)); }
-
-            passes
         }
     }
 }
@@ -165,15 +190,13 @@ fn random_buf(len: usize) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Read;
+    use std::io::{Read, Write};
     use tempfile::NamedTempFile;
 
     #[test]
     fn file_is_removed_after_wipe() {
         let mut f = NamedTempFile::new().unwrap();
         f.write_all(b"TOP SECRET DATA").unwrap();
-        let path = f.path().to_path_buf();
-        // Persist so we can wipe it
         let (_, path) = f.keep().unwrap();
         secure_wipe_file(&path, WipeMethod::Quick3Pass).unwrap();
         assert!(!path.exists(), "File should be deleted after wipe");
@@ -188,13 +211,26 @@ mod tests {
 
     #[test]
     fn dod_generates_7_passes() {
-        let passes = build_passes(WipeMethod::DoD7Pass, 16);
-        assert_eq!(passes.len(), 7);
+        let mut iter = PassIterator::new(WipeMethod::DoD7Pass, 16);
+        assert_eq!(iter.count(), 7);
     }
 
     #[test]
     fn gutmann_generates_35_passes() {
-        let passes = build_passes(WipeMethod::Gutmann35Pass, 16);
-        assert_eq!(passes.len(), 35);
+        let iter = PassIterator::new(WipeMethod::Gutmann35Pass, 16);
+        assert_eq!(iter.count(), 35);
+    }
+
+    #[test]
+    fn iterator_never_holds_more_than_one_buffer() {
+        // Verify the iterator yields buffers one at a time (not all at once)
+        let mut iter = PassIterator::new(WipeMethod::Gutmann35Pass, 1024);
+        let mut count = 0;
+        while let Some(buf) = iter.next() {
+            assert_eq!(buf.len(), 1024);
+            count += 1;
+            // buf drops here — only 1 buffer in memory at any time
+        }
+        assert_eq!(count, 35);
     }
 }

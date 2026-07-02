@@ -29,12 +29,15 @@ use actix_web::{
     HttpResponse, cookie::{Cookie, SameSite},
 };
 use log::{info, warn, error};
+use once_cell::sync::Lazy;
+use std::collections::HashMap;
 use std::sync::Arc;
-use tokio::sync::Mutex;
-use tokio::time::{sleep, Duration};
+use tokio::sync::{Mutex, Notify};
+use tokio::task::JoinHandle;
+use tokio::time::{sleep, Duration, Instant};
 use serde::Deserialize;
 use askama::Template;
-use crate::security::authentication::{AuthState, LoginTemplate};
+use crate::security::authentication::{AuthState, LoginTemplate, create_session};
 use crate::core::config::Config;
 use crate::file_operations::file_control::{ShareState, set_tunnel_url};
 use crate::file_operations::file_server::FileServer;
@@ -46,6 +49,30 @@ use crate::network::tunnel_manager::TunnelManager;
 use crate::mobile_calls::call_signaling::{new_room_map, room_janitor};
 use crate::emergency::shutdown::{EmergencyControls, generate_auth_token, emergency_kill_handler, is_shutdown_triggered};
 use std::sync::atomic::{AtomicBool, Ordering};
+
+// ─── Global Shutdown Notifier ─────────────────────────────────────────────────────────────────
+
+/// Reactive shutdown channel — zero CPU overhead (no 1-second polling loop).
+/// Call `SHUTDOWN_NOTIFY.notify_one()` from any context to signal shutdown.
+pub static SHUTDOWN_NOTIFY: Lazy<Arc<Notify>> = Lazy::new(|| Arc::new(Notify::new()));
+
+// ─── Login Rate Limiter ────────────────────────────────────────────────────────────────────
+
+/// IP → (attempt_count, window_start)
+static LOGIN_ATTEMPTS: Lazy<Arc<Mutex<HashMap<String, (u32, Instant)>>>> =
+    Lazy::new(|| Arc::new(Mutex::new(HashMap::new())));
+
+/// Returns true if the IP is within its attempt budget; false = blocked.
+async fn check_rate_limit(ip: &str) -> bool {
+    let mut map = LOGIN_ATTEMPTS.lock().await;
+    let window = Duration::from_secs(60);
+    let entry = map.entry(ip.to_string()).or_insert((0, Instant::now()));
+    if entry.1.elapsed() > window {
+        *entry = (0, Instant::now()); // reset expired window
+    }
+    entry.0 += 1;
+    entry.0 <= 5 // allow up to 5 attempts per 60-second window
+}
 
 // Global flag to signal shutdown
 static SHUTDOWN_SIGNAL: AtomicBool = AtomicBool::new(false);
@@ -64,12 +91,11 @@ struct LoginForm {
 
 /// Shows the login page to users
 async fn login_page(req: actix_web::HttpRequest) -> HttpResponse {
-    if let Some(cookie) = req.cookie("ztl_session") {
-        if cookie.value() == "authenticated" {
-            return HttpResponse::Found()
-                .append_header(("Location", "/"))
-                .finish();
-        }
+    // Check for existing valid session (server-side)
+    if crate::security::authentication::is_session_valid(&req).await {
+        return HttpResponse::Found()
+            .append_header(("Location", "/"))
+            .finish();
     }
 
     let template = LoginTemplate { error: None };
@@ -81,18 +107,80 @@ async fn login_page(req: actix_web::HttpRequest) -> HttpResponse {
     }
 }
 
-/// Handles login attempts — now duress-aware
+// ── CSRF Origin check (FIX 5.2) ──────────────────────────────────────────────────
+
+fn is_same_origin(req: &actix_web::HttpRequest) -> bool {
+    let host = match req.headers().get("host").and_then(|v| v.to_str().ok()) {
+        Some(h) => h,
+        None => return true, // no host header — likely non-browser client, skip check
+    };
+
+    if let Some(origin) = req.headers().get("origin").and_then(|v| v.to_str().ok()) {
+        // Origin is scheme + host + port (no path).  Compare the host portion.
+        if let Ok(url) = url::Url::parse(origin) {
+            let origin_host = url.host_str().unwrap_or("");
+            let origin_port = url.port_or_known_default().map(|p| p.to_string()).unwrap_or_default();
+            let expected = if origin_port.is_empty() {
+                origin_host.to_string()
+            } else {
+                format!("{}:{}", origin_host, origin_port)
+            };
+            return host == expected;
+        }
+    }
+
+    if let Some(referer) = req.headers().get("referer").and_then(|v| v.to_str().ok()) {
+        if let Ok(url) = url::Url::parse(referer) {
+            let ref_host = url.host_str().unwrap_or("");
+            let ref_port = url.port_or_known_default().map(|p| p.to_string()).unwrap_or_default();
+            let expected = if ref_port.is_empty() {
+                ref_host.to_string()
+            } else {
+                format!("{}:{}", ref_host, ref_port)
+            };
+            return host == expected;
+        }
+    }
+
+    true // Neither Origin nor Referer — likely same-origin form POST (no CORS preflight)
+}
+
 async fn login_handler(
     req: actix_web::HttpRequest,
     form: web::Form<LoginForm>,
     auth_state: web::Data<AuthState>,
 ) -> HttpResponse {
+    // ── CSRF Origin check (FIX 5.2) ──
+    if !is_same_origin(&req) {
+        warn!("[CSRF] Blocked cross-origin login POST from {:?}", req.headers().get("origin"));
+        return HttpResponse::Forbidden().body("Cross-origin request denied");
+    }
+
     use crate::security::duress::{evaluate_login, start_silent_wipe, LoginResult};
+
+    // ── Rate limiting by IP ──
+    let ip = req.peer_addr()
+        .map(|a| a.ip().to_string())
+        .unwrap_or_else(|| "unknown".to_string());
+
+    if !check_rate_limit(&ip).await {
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        let template = LoginTemplate {
+            error: Some("Too many login attempts. Please wait 60 seconds.".to_string()),
+        };
+        return match template.render() {
+            Ok(body) => HttpResponse::TooManyRequests()
+                .content_type("text/html; charset=utf-8")
+                .body(body),
+            Err(_) => HttpResponse::TooManyRequests().finish(),
+        };
+    }
 
     match evaluate_login(&form.username, &form.password).await {
         LoginResult::Authenticated => {
-            // Normal successful login
-            let mut cookie = Cookie::new("ztl_session", "authenticated");
+            // Issue a server-side session token
+            let session_token = create_session().await;
+            let mut cookie = Cookie::new("ztl_session", session_token);
             cookie.set_path("/");
             cookie.set_http_only(true);
             cookie.set_same_site(SameSite::Strict);
@@ -104,12 +192,12 @@ async fn login_handler(
         }
 
         LoginResult::DuressTriggered => {
-            // Duress password entered — kick off silent wipe, serve identical-looking session
             log::warn!("[DURESS] Duress login triggered by user '{}'", form.username);
             start_silent_wipe();
 
-            // Set the same cookie — attacker sees a normal successful login
-            let mut cookie = Cookie::new("ztl_session", "authenticated");
+            // Attacker sees a normal successful login
+            let session_token = create_session().await;
+            let mut cookie = Cookie::new("ztl_session", session_token);
             cookie.set_path("/");
             cookie.set_http_only(true);
             cookie.set_same_site(SameSite::Strict);
@@ -121,19 +209,9 @@ async fn login_handler(
         }
 
         LoginResult::Failed => {
-            // Fall back to AuthState for legacy password check (backward compat)
-            let is_valid = auth_state.validate_user(&form.username, &form.password).await;
-            if is_valid {
-                let mut cookie = Cookie::new("ztl_session", "authenticated");
-                cookie.set_path("/");
-                cookie.set_http_only(true);
-                cookie.set_same_site(SameSite::Strict);
-                return HttpResponse::Found()
-                    .cookie(cookie)
-                    .append_header(("Location", "/"))
-                    .finish();
-            }
-
+            // Single auth path — no AuthState fallback (audit fix 5.1).
+            // DuressState is the sole password authority.
+            let _ = auth_state; // kept in signature for API compat
             let template = LoginTemplate {
                 error: Some("Invalid username or password".to_string()),
             };
@@ -151,8 +229,8 @@ async fn login_handler(
 /// Starts a self-destruct timer that will trigger shutdown after the specified duration
 async fn start_self_destruct_timer(duration: Duration) {
     sleep(duration).await;
-    info!(" Self-destruct timer expired, triggering shutdown...");
-    SHUTDOWN_SIGNAL.store(true, Ordering::SeqCst);
+    info!("[SHUTDOWN] Self-destruct timer expired, notifying shutdown...");
+    SHUTDOWN_NOTIFY.notify_one();
 }
 
 /// 
@@ -368,18 +446,20 @@ async fn main() -> std::io::Result<()> {
     //   - ESET DBI — sandbox detection skips stealth in analysis
     //   - Cortex XDR — no rapid-fire suspicious syscalls
     // 
+    let mut bg_handles: Vec<JoinHandle<()>> = Vec::new(); // FIX 4.2
+
     #[cfg(target_os = "windows")]
     {
-        tokio::spawn(async {
+        bg_handles.push(tokio::spawn(async {
             staged_stealth_init().await;
-        });
+        }));
     }
 
     // Room janitor — wakes every 5 min, removes stale rooms, zero CPU between ticks
     let room_map_janitor = room_map.clone();
-    tokio::spawn(async move {
+    bg_handles.push(tokio::spawn(async move {
         room_janitor(room_map_janitor).await;
-    });
+    }));
 
     #[cfg(not(target_os = "windows"))]
     {
@@ -399,9 +479,10 @@ async fn main() -> std::io::Result<()> {
     info!(" Allocated dynamic port: {}", actual_port);
 
     // Create emergency controls with random auth token
+    // The token is sent ONLY via Telegram bot — never logged to stdout/file.
     let auth_token = generate_auth_token();
-    info!(" Emergency kill switch token: {}", auth_token);
-    info!("   Use header: X-Auth-Token: {}", auth_token);
+    #[cfg(debug_assertions)]
+    log::debug!("[DEBUG] Emergency token: {} (debug build only)", auth_token);
     let emergency_controls = Arc::new(EmergencyControls::new(auth_token));
     let emergency_controls_data = web::Data::new(emergency_controls.clone());
 
@@ -409,6 +490,9 @@ async fn main() -> std::io::Result<()> {
     let file_server = Arc::new(Mutex::new(FileServer::new()));
     let share_state = web::Data::from(crate::file_operations::file_control::get_global_share_state());
     let room_map_data = web::Data::new(room_map.clone());
+
+    // Check for incomplete duress wipe from previous session (FIX 2.3)
+    crate::security::duress::check_and_complete_pending_wipe();
 
     // Initialize messenger state from disk
     messager::init_messenger().await;
@@ -421,10 +505,10 @@ async fn main() -> std::io::Result<()> {
     core::resource_guard::init_uptime();
     core::resource_guard::apply_startup_optimizations();
     let resource_thresholds = Arc::new(core::resource_guard::ResourceThresholds::default());
-    tokio::spawn({
+    bg_handles.push(tokio::spawn({
         let t = resource_thresholds.clone();
         async move { core::resource_guard::start_resource_monitor(t).await; }
-    });
+    }));
     info!("[RESOURCE] Guardian started in {} mode", core::resource_guard::current_mode().as_str());
 
     // ── Backup scheduler (activates if ZTL_BACKUP_PEER is set) ──────────────
@@ -432,9 +516,9 @@ async fn main() -> std::io::Result<()> {
         let backup_cfg = Arc::new(backup_cfg);
         info!("[BACKUP] Scheduler enabled — peer: {}", backup_cfg.peer_url);
         let cfg = backup_cfg.clone();
-        tokio::spawn(async move {
+        bg_handles.push(tokio::spawn(async move {
             backup::start_backup_scheduler(cfg).await;
-        });
+        }));
     } else {
         info!("[BACKUP] Scheduler disabled (set ZTL_BACKUP_PEER to enable)");
     }
@@ -444,14 +528,14 @@ async fn main() -> std::io::Result<()> {
         let dm_cfg = Arc::new(dm_cfg);
         info!("[DEADMAN] Heartbeat sender enabled — peer: {}", dm_cfg.peer_url);
         let cfg = dm_cfg.clone();
-        tokio::spawn(async move {
+        bg_handles.push(tokio::spawn(async move {
             backup::start_heartbeat_sender(cfg).await;
-        });
+        }));
         // Also start the local monitoring loop (this node monitors peers)
         let monitor = Arc::clone(&backup::MONITOR);
-        tokio::spawn(async move {
+        bg_handles.push(tokio::spawn(async move {
             monitor.start_monitoring_loop().await;
-        });
+        }));
     } else {
         info!("[DEADMAN] Switch disabled (set ZTL_DEADMAN_PEER to enable)");
     }
@@ -466,7 +550,7 @@ async fn main() -> std::io::Result<()> {
     let share_state_clone = share_state.clone();
 
     // Start self-destruct timer (5 hours)
-    tokio::spawn(start_self_destruct_timer(Duration::from_secs(18000)));
+    bg_handles.push(tokio::spawn(start_self_destruct_timer(Duration::from_secs(18000))));
 
     // ── Service worker script (embedded inline) ─────────────────────────────
     async fn sw_js() -> HttpResponse {
@@ -586,6 +670,8 @@ function storeRedirect(tok, conv_id, url) {
             .service(file_operations::file_server::download_file)
             .service(file_operations::file_server::raw_file)
             .service(file_operations::file_server::mkdir)
+            .service(file_operations::file_server::toggle_fs_handler)
+            .service(file_operations::file_server::get_fs_status_handler)
             .service(file_operations::file_control::create_share_link)
             .service(file_operations::file_control::shared_index)
             .service(file_operations::file_control::shared_download)
@@ -615,6 +701,7 @@ function storeRedirect(tok, conv_id, url) {
             // Messenger routes
             .service(messager::chat_viewer_page)
             .service(messager::inbox_page)
+            .service(messager::inbox_redirect)   // FIX 2.5: /inbox now redirects to /chat
             .service(messager::chat_join_page)
             .service(messager::list_chats_api)
             .service(messager::create_chat_api)
@@ -656,7 +743,7 @@ function storeRedirect(tok, conv_id, url) {
     let config_clone = config.clone();
     let _port_manager_clone = port_manager.clone();
 
-    tokio::spawn(async move {
+    bg_handles.push(tokio::spawn(async move {
         execute_with_global_evasion(|| {
             tokio::spawn(async move {
                 // Use multi-provider tunnel manager for failover
@@ -680,37 +767,40 @@ function storeRedirect(tok, conv_id, url) {
                 monitor.start_monitoring().await;
             })
         }).await;
-    });
+    }));
 
     // Monitor port health and restart if killed
     let port_manager_clone2 = port_manager.clone();
-    tokio::spawn(async move {
+    bg_handles.push(tokio::spawn(async move {
         port_manager_clone2.monitor_port_health(|killed_port| {
             warn!("  Port {} was killed! Application will need manual restart with new port.", killed_port);
         }).await;
-    });
+    }));
 
     // Start Telegram bot in the background
-    tokio::spawn(async {
+    bg_handles.push(tokio::spawn(async {
         if let Err(e) = integrations::telegram_bot::run_bot().await {
             error!("Telegram bot error: {}", e);
         }
-    });
+    }));
 
-    // Monitor for shutdown signal (self-destruct OR emergency kill)
+    // Monitor for shutdown signal using reactive Notify (no 1-second polling loop)
     let server_handle = server.handle();
+    let notify = SHUTDOWN_NOTIFY.clone();
     tokio::spawn(async move {
-        while !SHUTDOWN_SIGNAL.load(Ordering::SeqCst) && !is_shutdown_triggered() {
-            sleep(Duration::from_secs(1)).await;
-        }
+        notify.notified().await;
 
         if is_shutdown_triggered() {
-            info!(" Emergency shutdown detected");
+            info!("[SHUTDOWN] Emergency kill triggered — stopping server");
         } else {
-            info!(" Self-destruct timer expired");
+            info!("[SHUTDOWN] Self-destruct timer expired — stopping server");
         }
 
-        info!("Stopping server...");
+        // FIX 4.2: Abort all background tasks before stopping server
+        for handle in bg_handles {
+            handle.abort();
+        }
+
         server_handle.stop(true).await;
     });
 

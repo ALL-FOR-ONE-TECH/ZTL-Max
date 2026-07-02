@@ -24,9 +24,16 @@
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::Mutex as StdMutex;
 use std::time::Duration;
 use log::{info, warn, debug};
+use once_cell::sync::Lazy;
 use serde::Serialize;
+use sysinfo::{System, SystemExt, ProcessExt, Pid};
+
+/// Cached sysinfo System — initialised once, refreshed on each poll.
+/// Avoids the overhead of `System::new()` every 30 seconds.
+static SYS: Lazy<StdMutex<System>> = Lazy::new(|| StdMutex::new(System::new()));
 
 // ─── Resource Mode ────────────────────────────────────────────────────────────
 
@@ -154,18 +161,18 @@ pub struct ResourceStats {
     pub uptime_secs:    u64,
 }
 
-/// Collect current process resource stats using sysinfo.
+/// Collect current process resource stats using the cached sysinfo handle.
 pub fn collect_stats() -> ResourceStats {
-    use sysinfo::{System, SystemExt, ProcessExt, Pid};
-
-    let mut sys = System::new();
     let pid = Pid::from(std::process::id() as usize);
-    sys.refresh_process(pid);
 
-    let (rss_bytes, cpu_pct) = if let Some(proc) = sys.process(pid) {
-        (proc.memory() * 1024, proc.cpu_usage()) // sysinfo returns KB
-    } else {
-        (0, 0.0)
+    let (rss_bytes, cpu_pct) = {
+        let mut sys = SYS.lock().unwrap_or_else(|p| p.into_inner());
+        sys.refresh_process(pid); // cheap — only refreshes this PID
+        if let Some(proc) = sys.process(pid) {
+            (proc.memory() * 1024, proc.cpu_usage()) // sysinfo returns KB
+        } else {
+            (0, 0.0)
+        }
     };
 
     ResourceStats {
@@ -183,12 +190,13 @@ pub fn collect_stats() -> ResourceStats {
 /// Start the background resource monitor.
 /// Checks every 30 seconds and adjusts `CURRENT_MODE` automatically.
 pub async fn start_resource_monitor(thresholds: Arc<ResourceThresholds>) {
-    // Respect explicit override from env var
+    // Respect explicit override from env var — set the initial mode, then
+    // continue into the monitoring loop so dynamic changes are still tracked.
     if let Ok(mode_str) = std::env::var("ZTL_RESOURCE_MODE") {
         match mode_str.to_lowercase().as_str() {
-            "constrained" => { set_mode(ResourceMode::Constrained); return; }
-            "minimal"     => { set_mode(ResourceMode::Minimal); return; }
-            "normal"      => { set_mode(ResourceMode::Normal); return; }
+            "constrained" => set_mode(ResourceMode::Constrained),
+            "minimal"     => set_mode(ResourceMode::Minimal),
+            "normal"      => set_mode(ResourceMode::Normal),
             _ => {} // auto — fall through
         }
     }
@@ -264,7 +272,7 @@ use crate::file_operations::file_server::is_authenticated;
 /// GET /api/resource-stats — returns current resource usage JSON (admin only).
 #[get("/api/resource-stats")]
 pub async fn resource_stats_handler(req: HttpRequest) -> impl Responder {
-    if !is_authenticated(&req) {
+    if !is_authenticated(&req).await {
         return HttpResponse::Unauthorized().body("Unauthorized");
     }
     let stats = collect_stats();

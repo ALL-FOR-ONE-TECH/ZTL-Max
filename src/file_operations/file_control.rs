@@ -252,10 +252,8 @@ pub struct CreateShareResponse {
     pub admin_url: String,
 }
 
-fn is_authenticated(req: &HttpRequest) -> bool {
-    req.cookie("ztl_session")
-        .map(|cookie| cookie.value() == "authenticated")
-        .unwrap_or(false)
+async fn is_authenticated(req: &HttpRequest) -> bool {
+    crate::security::authentication::is_session_valid(req).await
 }
 
 fn safe_relative_path(value: &str) -> Option<PathBuf> {
@@ -603,6 +601,12 @@ fn render_shared_listing(
 }
 
 fn render_admin_shares_page(shares: &[(ShareLink, usize)]) -> String {
+    let fs_enabled = crate::file_operations::file_server::FILESYSTEM_ENABLED.load(std::sync::atomic::Ordering::Relaxed);
+    let (fs_checked, status_class, status_text) = if fs_enabled {
+        ("checked", "enabled", "Enabled")
+    } else {
+        ("", "disabled", "Disabled")
+    };
     let mut cards = String::new();
 
     for (share, visitor_count) in shares {
@@ -867,6 +871,91 @@ fn render_admin_shares_page(shares: &[(ShareLink, usize)]) -> String {
         .navbar-title{{font-size:1.125rem}}
         .navbar-links{{gap:0.25rem}}
         .navbar-link{{padding:0.3rem 0.5rem;font-size:0.8rem}}
+    .control-card {{
+      background: var(--card-background);
+      border: 1px solid var(--border-color);
+      border-radius: 1rem;
+      padding: 1.5rem;
+      margin-bottom: 2rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      box-shadow: var(--shadow-md);
+      transition: all 0.3s ease;
+    }}
+    .control-card:hover {{
+      box-shadow: var(--shadow-lg);
+      border-color: var(--primary-light);
+    }}
+    .control-info h3 {{
+      font-size: 1.1rem;
+      margin-bottom: 0.25rem;
+      color: var(--text-primary);
+    }}
+    .control-info p {{
+      font-size: 0.9rem;
+      color: var(--text-secondary);
+    }}
+    .control-toggle {{
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+    }}
+    .switch {{
+      position: relative;
+      display: inline-block;
+      width: 50px;
+      height: 26px;
+    }}
+    .switch input {{
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }}
+    .slider {{
+      position: absolute;
+      cursor: pointer;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background-color: #374151;
+      transition: .4s;
+    }}
+    .slider:before {{
+      position: absolute;
+      content: "";
+      height: 18px;
+      width: 18px;
+      left: 4px;
+      bottom: 4px;
+      background-color: white;
+      transition: .4s;
+    }}
+    input:checked + .slider {{
+      background-color: var(--primary-color);
+    }}
+    input:focus + .slider {{
+      box-shadow: 0 0 1px var(--primary-color);
+    }}
+    input:checked + .slider:before {{
+      transform: translateX(24px);
+    }}
+    .slider.round {{
+      border-radius: 34px;
+    }}
+    .slider.round:before {{
+      border-radius: 50%;
+    }}
+    .status-text {{
+      font-weight: 600;
+      font-size: 0.95rem;
+    }}
+    .status-text.enabled {{
+      color: var(--success-color);
+    }}
+    .status-text.disabled {{
+      color: var(--error-color);
     }}
   </style>
 </head>
@@ -906,6 +995,19 @@ fn render_admin_shares_page(shares: &[(ShareLink, usize)]) -> String {
     <div class="stat-chip"><div class="num">{total}</div><div class="lbl">Total Links</div></div>
     <div class="stat-chip"><div class="num">{active}</div><div class="lbl">Active</div></div>
     <div class="stat-chip"><div class="num">{total_visitors}</div><div class="lbl">Total Visitors</div></div>
+  </div>
+  <div class="control-card">
+    <div class="control-info">
+      <h3>📁 Global File System Access</h3>
+      <p>Enable or disable all admin file explorer views and file operation APIs.</p>
+    </div>
+    <div class="control-toggle">
+      <label class="switch">
+        <input type="checkbox" id="fsToggle" {fs_checked} onchange="toggleFS()">
+        <span class="slider round"></span>
+      </label>
+      <span id="fsStatusText" class="status-text {status_class}">{status_text}</span>
+    </div>
   </div>
   {empty_or_grid}
 </div>
@@ -1008,6 +1110,36 @@ fn render_admin_shares_page(shares: &[(ShareLink, usize)]) -> String {
       }});
     }}
   }});
+
+  async function toggleFS() {{
+    const toggle = document.getElementById('fsToggle');
+    const statusText = document.getElementById('fsStatusText');
+    try {{
+      const response = await fetch('/api/admin/toggle-fs', {{
+        method: 'POST',
+        headers: {{ 'Content-Type': 'application/json' }}
+      }});
+      const result = await response.json();
+      if (result.success) {{
+        toggle.checked = result.enabled;
+        if (result.enabled) {{
+          statusText.textContent = 'Enabled';
+          statusText.className = 'status-text enabled';
+        }} else {{
+          statusText.textContent = 'Disabled';
+          statusText.className = 'status-text disabled';
+        }}
+        showToast('File system ' + (result.enabled ? 'enabled' : 'disabled') + ' ✓');
+      }} else {{
+        showToast('Action failed', true);
+        toggle.checked = !toggle.checked;
+      }}
+    }} catch (e) {{
+      console.error(e);
+      showToast('Network error', true);
+      toggle.checked = !toggle.checked;
+    }}
+  }}
 </script>
 </body>
 </html>"#,
@@ -1019,6 +1151,9 @@ fn render_admin_shares_page(shares: &[(ShareLink, usize)]) -> String {
         } else {
             format!("<div class=\"grid\">{}</div>", cards)
         },
+        fs_checked = fs_checked,
+        status_class = status_class,
+        status_text = status_text,
     )
 }
 
@@ -1408,7 +1543,7 @@ pub async fn create_share_link(
     form: web::Json<CreateShareRequest>,
     share_state: web::Data<ShareState>,
 ) -> impl Responder {
-    if !is_authenticated(&req) {
+    if !is_authenticated(&req).await {
         return HttpResponse::Unauthorized().body("Login required");
     }
 
@@ -1448,6 +1583,9 @@ pub async fn shared_index(
     share_state: web::Data<ShareState>,
     req: HttpRequest,
 ) -> Result<HttpResponse, Error> {
+    if !crate::file_operations::file_server::FILESYSTEM_ENABLED.load(std::sync::atomic::Ordering::Relaxed) {
+        return Ok(HttpResponse::Forbidden().body("File sharing is temporarily disabled"));
+    }
     let token = token.into_inner();
     let Some(share) = share_state.get_share(&token).await else {
         return Ok(HttpResponse::NotFound().body("Invalid or expired share link"));
@@ -1486,6 +1624,9 @@ pub async fn shared_download(
     share_state: web::Data<ShareState>,
     req: HttpRequest,
 ) -> Result<HttpResponse, Error> {
+    if !crate::file_operations::file_server::FILESYSTEM_ENABLED.load(std::sync::atomic::Ordering::Relaxed) {
+        return Ok(HttpResponse::Forbidden().body("File sharing is temporarily disabled"));
+    }
     let token = token.into_inner();
     let Some(share) = share_state.get_share(&token).await else {
         return Ok(HttpResponse::NotFound().body("Invalid or expired share link"));
@@ -1517,6 +1658,9 @@ pub async fn shared_raw(
     share_state: web::Data<ShareState>,
     req: HttpRequest,
 ) -> Result<HttpResponse, Error> {
+    if !crate::file_operations::file_server::FILESYSTEM_ENABLED.load(std::sync::atomic::Ordering::Relaxed) {
+        return Ok(HttpResponse::Forbidden().body("File sharing is temporarily disabled"));
+    }
     let token = token.into_inner();
     let Some(share) = share_state.get_share(&token).await else {
         return Ok(HttpResponse::NotFound().body("Invalid or expired share link"));
@@ -1554,6 +1698,9 @@ pub async fn shared_preview(
     share_state: web::Data<ShareState>,
     req: HttpRequest,
 ) -> Result<HttpResponse, Error> {
+    if !crate::file_operations::file_server::FILESYSTEM_ENABLED.load(std::sync::atomic::Ordering::Relaxed) {
+        return Ok(HttpResponse::Forbidden().body("File sharing is temporarily disabled"));
+    }
     let token = token.into_inner();
     let Some(share) = share_state.get_share(&token).await else {
         return Ok(HttpResponse::NotFound().body("Invalid or expired share link"));
@@ -1585,6 +1732,9 @@ pub async fn shared_upload(
     req: HttpRequest,
     mut payload: Multipart,
 ) -> Result<HttpResponse, Error> {
+    if !crate::file_operations::file_server::FILESYSTEM_ENABLED.load(std::sync::atomic::Ordering::Relaxed) {
+        return Ok(HttpResponse::Forbidden().body("File sharing is temporarily disabled"));
+    }
     let token = token.into_inner();
     let Some(share) = share_state.get_share(&token).await else {
         return Ok(HttpResponse::NotFound().body("Invalid or expired share link"));
@@ -1631,7 +1781,7 @@ pub async fn admin_share_monitor(
     req: HttpRequest,
     share_state: web::Data<ShareState>,
 ) -> impl Responder {
-    if !is_authenticated(&req) {
+    if !is_authenticated(&req).await {
         return HttpResponse::Found()
             .append_header(("Location", "/login"))
             .finish();
@@ -1655,7 +1805,7 @@ pub async fn admin_share_detail(
     token: web::Path<String>,
     share_state: web::Data<ShareState>,
 ) -> impl Responder {
-    if !is_authenticated(&req) {
+    if !is_authenticated(&req).await {
         return HttpResponse::Found()
             .append_header(("Location", "/login"))
             .finish();
@@ -1678,7 +1828,7 @@ pub async fn revoke_share_link(
     token: web::Path<String>,
     share_state: web::Data<ShareState>,
 ) -> impl Responder {
-    if !is_authenticated(&req) {
+    if !is_authenticated(&req).await {
         return HttpResponse::Unauthorized().body("Login required");
     }
     let token = token.into_inner();
@@ -1692,7 +1842,7 @@ pub async fn revoke_share_link(
 /// Return the current public tunnel URL (GET /api/tunnel-url)
 #[get("/api/tunnel-url")]
 pub async fn get_tunnel_url_handler(req: HttpRequest) -> impl Responder {
-    if !is_authenticated(&req) {
+    if !is_authenticated(&req).await {
         return HttpResponse::Unauthorized().body("Login required");
     }
     let url = get_tunnel_url().await;
@@ -1707,7 +1857,7 @@ pub async fn save_chat_api(
     body: web::Bytes,
     query: web::Query<HashMap<String, String>>,
 ) -> impl Responder {
-    if !is_authenticated(&req) {
+    if !is_authenticated(&req).await {
         return HttpResponse::Unauthorized().body("Unauthorized");
     }
     let Some(file_path) = query.get("p") else {
@@ -1764,7 +1914,7 @@ pub async fn save_new_chat_api(
     body: web::Bytes,
     query: web::Query<HashMap<String, String>>,
 ) -> impl Responder {
-    if !is_authenticated(&req) {
+    if !is_authenticated(&req).await {
         return HttpResponse::Unauthorized().body("Unauthorized");
     }
     
