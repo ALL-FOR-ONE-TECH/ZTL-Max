@@ -601,6 +601,7 @@ fn render_disabled_filesystem_page() -> String {
             <a href="/chat" class="navbar-link"><i class="fas fa-comment-dots"></i> Messages</a>
             <a href="/?p=/" class="navbar-link active">Files</a>
             <a href="/admin/shares" class="navbar-link">Shares</a>
+            <a href="/admin/settings" class="navbar-link">Settings</a>
         </div>
     </nav>
     <div class="container">
@@ -884,13 +885,14 @@ pub async fn preview(
                 let mut file = File::open(file_path).await?;
                 
                 let mut content = Vec::new();
-                if let Err(_) = file.read_to_end(&mut content).await {
+                // Read at most 500KB to avoid high memory/CPU usage on large text files
+                if let Err(_) = file.take(500 * 1024).read_to_end(&mut content).await {
                     return Ok(fs.error_page(500, "Error reading file"));
                 }
                 
                 Ok(HttpResponse::Ok()
                     .content_type("text/html; charset=utf-8")
-                    .body(render_code_preview_page(&preview_metadata, &content)))
+                    .body(render_code_preview_page(&preview_metadata, file_path, &content)))
             },
             
             PreviewType::Html => {
@@ -898,7 +900,8 @@ pub async fn preview(
                 let mut file = File::open(file_path).await?;
                 
                 let mut content = Vec::new();
-                if let Err(_) = file.read_to_end(&mut content).await {
+                // Read at most 500KB to avoid high memory/CPU usage on large HTML files
+                if let Err(_) = file.take(500 * 1024).read_to_end(&mut content).await {
                     return Ok(fs.error_page(500, "Error reading file"));
                 }
                 
@@ -912,7 +915,8 @@ pub async fn preview(
                 let mut file = File::open(file_path).await?;
                 
                 let mut content = Vec::new();
-                if let Err(_) = file.read_to_end(&mut content).await {
+                // Read at most 8KB since we only use it for the raw hex preview pane
+                if let Err(_) = file.take(8192).read_to_end(&mut content).await {
                     return Ok(fs.error_page(500, "Error reading file"));
                 }
                 
@@ -1038,9 +1042,7 @@ fn create_zip_from_dir<W: Write + std::io::Seek>(
         if path.is_file() {
             zip.start_file(name.to_string(), options)?;
             let mut file = std::fs::File::open(path)?;
-            let mut buffer = Vec::new();
-            file.read_to_end(&mut buffer)?;
-            zip.write_all(&buffer)?;
+            std::io::copy(&mut file, zip)?;
         } else if path.is_dir() {
             zip.add_directory(name.to_string(), options)?;
             create_zip_from_dir(&path, zip, base_path, options)?;
@@ -1966,6 +1968,7 @@ fn render_drive_browser(drives: &[DriveInfo]) -> String {
                 <a href="/chat" class="navbar-link" title="Secure Encrypted Messaging — WhatsApp style"><i class="fas fa-comment-dots"></i> Messages</a>
                 <a href="/?p=/" class="navbar-link active">Files</a>
                 <a href="/admin/shares" class="navbar-link">Shares</a>
+                <a href="/admin/settings" class="navbar-link">Settings</a>
                 <button onclick="logout()" class="navbar-link btn-logout">Logout</button>
             </div>
         </nav>
@@ -2365,62 +2368,89 @@ pub async fn raw_file(
     }
 }
 
-// Add render functions for previews
 fn render_preview_info_page(metadata: &PreviewMetadata, file_path: &str) -> String {
+    let parent_path = Path::new(file_path).parent().unwrap_or(Path::new("/")).to_string_lossy();
     format!(r#"<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Preview: {}</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+    <title>Preview: {name}</title>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
         :root {{
-            --primary: #3b82f6;
-            --primary-dark: #2563eb;
-            --bg: #1e293b;
-            --text: #f8fafc;
-            --text-secondary: #94a3b8;
-            --card-bg: rgba(15, 23, 42, 0.6);
+            --primary: #7C3AED;
+            --primary-hover: #6D28D9;
+            --bg: #0A0B1A;
+            --card-bg: #1A1B2B;
+            --border-color: #2D2E3D;
+            --text: #FFFFFF;
+            --text-secondary: #94A3B8;
+            --glass-bg: rgba(26, 27, 43, 0.75);
+            --glass-border: rgba(255, 255, 255, 0.08);
+            --shadow-lg: 0 22px 35px -8px rgba(0, 0, 0, 0.55);
         }}
+        * {{ box-sizing: border-box; margin: 0; padding: 0; }}
         body {{
             background: var(--bg);
             color: var(--text);
-            font-family: 'Inter', sans-serif;
-            padding: 2rem;
-            margin: 0;
+            font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
             min-height: 100vh;
             display: flex;
             align-items: center;
             justify-content: center;
+            padding: 2rem;
         }}
         .preview-container {{
             background: var(--card-bg);
-            padding: 2rem;
-            border-radius: 1rem;
-            max-width: 600px;
+            border: 1px solid var(--border-color);
+            padding: 3rem 2rem;
+            border-radius: 1.5rem;
+            max-width: 550px;
             width: 100%;
-            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+            text-align: center;
+            box-shadow: var(--shadow-lg);
             backdrop-filter: blur(10px);
             -webkit-backdrop-filter: blur(10px);
+            position: relative;
+            overflow: hidden;
+        }}
+        .preview-container::before {{
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 4px;
+            background: linear-gradient(90deg, var(--primary), #06b6d4);
         }}
         .preview-icon {{
-            font-size: 4rem;
-            margin-bottom: 1.5rem;
+            font-size: 4.5rem;
+            margin-bottom: 2rem;
             color: var(--primary);
-            text-align: center;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 100px;
+            height: 100px;
+            border-radius: 24px;
+            background: rgba(124, 58, 237, 0.1);
+            border: 1px solid rgba(124, 58, 237, 0.2);
+            box-shadow: 0 8px 24px rgba(124, 58, 237, 0.1);
         }}
         .preview-title {{
             font-size: 1.5rem;
-            font-weight: 600;
-            margin-bottom: 0.5rem;
-            text-align: center;
+            font-weight: 700;
+            margin-bottom: 0.75rem;
+            word-break: break-all;
+            letter-spacing: -0.025em;
         }}
         .preview-info {{
-            font-size: 1rem;
+            font-size: 0.95rem;
             color: var(--text-secondary);
-            margin-bottom: 2rem;
-            text-align: center;
+            margin-bottom: 2.5rem;
+            line-height: 1.6;
         }}
         .preview-actions {{
             display: flex;
@@ -2428,140 +2458,220 @@ fn render_preview_info_page(metadata: &PreviewMetadata, file_path: &str) -> Stri
             justify-content: center;
         }}
         .preview-btn {{
-            background: var(--primary);
-            color: white;
+            background: rgba(255, 255, 255, 0.08);
+            color: var(--text);
             text-decoration: none;
-            padding: 0.75rem 1.5rem;
-            border-radius: 0.5rem;
-            font-weight: 500;
+            padding: 0.8rem 1.6rem;
+            border-radius: 12px;
+            font-size: 0.95rem;
+            font-weight: 600;
             display: inline-flex;
             align-items: center;
-            transition: all 0.3s;
+            gap: 0.5rem;
+            border: 1px solid var(--glass-border);
+            transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+            cursor: pointer;
         }}
         .preview-btn:hover {{
-            background: var(--primary-dark);
+            background: rgba(255, 255, 255, 0.15);
+            border-color: var(--text-secondary);
             transform: translateY(-2px);
         }}
-        .preview-btn svg {{
-            width: 1.25rem;
-            height: 1.25rem;
-            margin-right: 0.5rem;
+        .preview-btn-primary {{
+            background: linear-gradient(135deg, var(--primary), #5B21B6);
+            border-color: transparent;
+            box-shadow: 0 4px 12px rgba(124, 58, 237, 0.25);
+        }}
+        .preview-btn-primary:hover {{
+            background: linear-gradient(135deg, #8B5CF6, var(--primary));
+            box-shadow: 0 6px 20px rgba(124, 58, 237, 0.35);
         }}
     </style>
 </head>
 <body>
     <div class="preview-container">
-        <div class="preview-icon"></div>
-        <div class="preview-title">{}</div>
-        <div class="preview-info">{} bytes - {}</div>
+        <div class="preview-icon">
+            <i class="far fa-file-alt"></i>
+        </div>
+        <div class="preview-title">{name}</div>
+        <div class="preview-info">
+            <strong>Size:</strong> {size} bytes<br>
+            <strong>Type:</strong> {content_type}
+        </div>
         <div class="preview-actions">
-            <a href="/?p={}" class="preview-btn">
-                <svg viewBox="0 0 24 24"><path fill="currentColor" d="M20,11V13H8L13.5,18.5L12.08,19.92L4.16,12L12.08,4.08L13.5,5.5L8,11H20Z"/></svg>
-                Back to folder
+            <a href="/?p={parent}" class="preview-btn">
+                <i class="fas fa-arrow-left"></i> Back to folder
             </a>
-            <a href="/download?p={}" class="preview-btn">
-                <svg viewBox="0 0 24 24"><path fill="currentColor" d="M5,20H19V18H5M19,9H15V3H9V9H5L12,16L19,9Z"/></svg>
-                Download
+            <a href="/download?p={path_encoded}" class="preview-btn preview-btn-primary">
+                <i class="fas fa-download"></i> Download
             </a>
         </div>
     </div>
 </body>
 </html>"#,
-        metadata.name,
-        metadata.name,
-        metadata.size,
-        metadata.content_type,
-        Path::new(file_path).parent().unwrap_or(Path::new("/")).to_string_lossy(),
-        urlencoding::encode(file_path)
+        name = metadata.name,
+        size = metadata.size,
+        content_type = metadata.content_type,
+        parent = urlencoding::encode(&parent_path),
+        path_encoded = urlencoding::encode(file_path)
     )
 }
 
 fn render_video_preview_page(metadata: &PreviewMetadata, file_path: &str) -> String {
+    let parent_path = Path::new(file_path).parent().unwrap_or(Path::new("/")).to_string_lossy();
+    let video_src = format!("/raw?p={}", urlencoding::encode(file_path));
+    
     format!(r#"<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Video Preview: {}</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+    <title>Video Preview: {name}</title>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://vjs.zencdn.net/7.20.3/video-js.css" rel="stylesheet" />
     <style>
         :root {{
-            --primary: #3b82f6;
-            --bg: #1e293b;
-            --text: #f8fafc;
-            --text-secondary: #94a3b8;
+            --primary: #7C3AED;
+            --primary-hover: #6D28D9;
+            --bg: #0A0B1A;
+            --card-bg: #1A1B2B;
+            --border-color: #2D2E3D;
+            --text: #FFFFFF;
+            --text-secondary: #94A3B8;
+            --glass-bg: rgba(26, 27, 43, 0.75);
+            --glass-border: rgba(255, 255, 255, 0.08);
+            --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.3), 0 2px 4px -1px rgba(0, 0, 0, 0.2);
+            --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.4), 0 4px 6px -2px rgba(0, 0, 0, 0.3);
         }}
+        * {{ box-sizing: border-box; margin: 0; padding: 0; }}
         body {{
             background: var(--bg);
             color: var(--text);
-            font-family: 'Inter', sans-serif;
-            padding: 2rem;
-            margin: 0;
+            font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+            padding: 1.5rem 2rem;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            line-height: 1.5;
         }}
         .preview-header {{
             display: flex;
             justify-content: space-between;
             align-items: center;
-            margin-bottom: 1rem;
+            margin-bottom: 2rem;
+            position: sticky;
+            top: 0;
+            background: var(--glass-bg);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            padding: 1rem 1.5rem;
+            border-radius: 12px;
+            border: 1px solid var(--glass-border);
+            box-shadow: var(--shadow-md);
+            z-index: 100;
         }}
         .preview-title {{
             font-size: 1.25rem;
-            font-weight: 600;
+            font-weight: 700;
+            color: var(--text);
+            letter-spacing: -0.02em;
         }}
         .preview-info {{
             color: var(--text-secondary);
-            font-size: 0.875rem;
+            font-size: 0.85rem;
+            margin-top: 0.25rem;
+            font-weight: 500;
         }}
         .preview-actions {{
             display: flex;
-            gap: 0.5rem;
+            gap: 0.75rem;
         }}
         .preview-btn {{
-            background: var(--primary);
-            color: white;
+            background: rgba(255, 255, 255, 0.08);
+            color: var(--text);
             text-decoration: none;
-            padding: 0.5rem 1rem;
-            border-radius: 0.375rem;
+            padding: 0.6rem 1.2rem;
+            border-radius: 8px;
             font-size: 0.875rem;
-            font-weight: 500;
+            font-weight: 600;
             display: inline-flex;
             align-items: center;
-            transition: all 0.2s;
+            gap: 0.5rem;
+            border: 1px solid var(--glass-border);
+            transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+            cursor: pointer;
         }}
         .preview-btn:hover {{
-            opacity: 0.9;
+            background: rgba(255, 255, 255, 0.15);
+            border-color: var(--text-secondary);
+            transform: translateY(-1px);
+        }}
+        .preview-btn-primary {{
+            background: linear-gradient(135deg, var(--primary), #5B21B6);
+            border-color: transparent;
+            box-shadow: 0 4px 12px rgba(124, 58, 237, 0.25);
+        }}
+        .preview-btn-primary:hover {{
+            background: linear-gradient(135deg, #8B5CF6, var(--primary-hover));
+            box-shadow: 0 6px 16px rgba(124, 58, 237, 0.35);
         }}
         .video-container {{
             position: relative;
             width: 100%;
-            max-width: 1280px;
+            max-width: 1000px;
             margin: 0 auto;
-            border-radius: 0.5rem;
+            border-radius: 1rem;
             overflow: hidden;
-            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+            border: 1px solid var(--border-color);
+            box-shadow: var(--shadow-lg);
+            background: #000;
         }}
         .video-js {{
             width: 100%;
-            height: calc(100vh - 150px);
+            height: calc(100vh - 180px);
             min-height: 360px;
+        }}
+        .vjs-matrix.video-js {{
+            color: var(--text);
+        }}
+        .video-js .vjs-big-play-button {{
+            background-color: rgba(124, 58, 237, 0.5);
+            border-color: var(--primary);
+            border-radius: 50%;
+            width: 3em;
+            height: 3em;
+            line-height: 3em;
+            margin-top: -1.5em;
+            margin-left: -1.5em;
+            transition: all 0.3s;
+        }}
+        .video-js:hover .vjs-big-play-button {{
+            background-color: var(--primary);
+            box-shadow: 0 0 20px var(--primary);
         }}
     </style>
 </head>
 <body>
     <div class="preview-header">
         <div>
-            <div class="preview-title">{}</div>
-            <div class="preview-info">{} bytes - {}</div>
+            <div class="preview-title">{name}</div>
+            <div class="preview-info">
+                <i class="fas fa-file-video"></i> {size} bytes &bull; {content_type}
+            </div>
         </div>
         <div class="preview-actions">
-            <a href="/?p={}" class="preview-btn">Back to folder</a>
-            <a href="/download?p={}" class="preview-btn">Download</a>
+            <a href="/?p={parent}" class="preview-btn">
+                <i class="fas fa-arrow-left"></i> Back to folder
+            </a>
+            <a href="/download?p={path_encoded}" class="preview-btn preview-btn-primary">
+                <i class="fas fa-download"></i> Download
+            </a>
         </div>
     </div>
     <div class="video-container">
-        <video id="preview-video" class="video-js vjs-big-play-centered" controls preload="auto">
-            <source src="{}" type="{}">
+        <video id="preview-video" class="video-js vjs-big-play-centered vjs-matrix" controls preload="auto">
+            <source src="{video_src}" type="{content_type}">
             <p class="vjs-no-js">
                 To view this video please enable JavaScript, and consider upgrading to a web browser that
                 <a href="https://videojs.com/html5-video-support/" target="_blank">supports HTML5 video</a>
@@ -2589,113 +2699,173 @@ fn render_video_preview_page(metadata: &PreviewMetadata, file_path: &str) -> Str
     </script>
 </body>
 </html>"#,
-        metadata.name,
-        metadata.name,
-        metadata.size,
-        metadata.content_type,
-        Path::new(file_path).parent().unwrap_or(Path::new("/")).to_string_lossy(),
-        urlencoding::encode(file_path),
-        file_path,
-        metadata.content_type
+        name = metadata.name,
+        size = metadata.size,
+        content_type = metadata.content_type,
+        parent = urlencoding::encode(&parent_path),
+        path_encoded = urlencoding::encode(file_path),
+        video_src = video_src
     )
 }
 
 fn render_audio_preview_page(metadata: &PreviewMetadata, file_path: &str) -> String {
+    let parent_path = Path::new(file_path).parent().unwrap_or(Path::new("/")).to_string_lossy();
+    let audio_src = format!("/raw?p={}", urlencoding::encode(file_path));
+    
     format!(r#"<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Audio Preview: {}</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+    <title>Audio Preview: {name}</title>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/plyr/3.7.2/plyr.css" rel="stylesheet" />
     <style>
         :root {{
-            --primary: #3b82f6;
-            --bg: #1e293b;
-            --text: #f8fafc;
-            --text-secondary: #94a3b8;
-            --card-bg: rgba(15, 23, 42, 0.6);
+            --primary: #7C3AED;
+            --primary-hover: #6D28D9;
+            --bg: #0A0B1A;
+            --card-bg: #1A1B2B;
+            --border-color: #2D2E3D;
+            --text: #FFFFFF;
+            --text-secondary: #94A3B8;
+            --glass-bg: rgba(26, 27, 43, 0.75);
+            --glass-border: rgba(255, 255, 255, 0.08);
+            --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.3), 0 2px 4px -1px rgba(0, 0, 0, 0.2);
+            --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.4), 0 4px 6px -2px rgba(0, 0, 0, 0.3);
         }}
+        * {{ box-sizing: border-box; margin: 0; padding: 0; }}
         body {{
             background: var(--bg);
             color: var(--text);
-            font-family: 'Inter', sans-serif;
-            padding: 2rem;
-            margin: 0;
+            font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+            padding: 1.5rem 2rem;
             min-height: 100vh;
             display: flex;
             flex-direction: column;
+            line-height: 1.5;
         }}
         .preview-header {{
             display: flex;
             justify-content: space-between;
             align-items: center;
             margin-bottom: 2rem;
+            position: sticky;
+            top: 0;
+            background: var(--glass-bg);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            padding: 1rem 1.5rem;
+            border-radius: 12px;
+            border: 1px solid var(--glass-border);
+            box-shadow: var(--shadow-md);
+            z-index: 100;
         }}
         .preview-title {{
             font-size: 1.25rem;
-            font-weight: 600;
+            font-weight: 700;
+            color: var(--text);
+            letter-spacing: -0.02em;
         }}
         .preview-info {{
             color: var(--text-secondary);
-            font-size: 0.875rem;
+            font-size: 0.85rem;
+            margin-top: 0.25rem;
+            font-weight: 500;
         }}
         .preview-actions {{
             display: flex;
-            gap: 0.5rem;
+            gap: 0.75rem;
         }}
         .preview-btn {{
-            background: var(--primary);
-            color: white;
+            background: rgba(255, 255, 255, 0.08);
+            color: var(--text);
             text-decoration: none;
-            padding: 0.5rem 1rem;
-            border-radius: 0.375rem;
+            padding: 0.6rem 1.2rem;
+            border-radius: 8px;
             font-size: 0.875rem;
-            font-weight: 500;
+            font-weight: 600;
             display: inline-flex;
             align-items: center;
-            transition: all 0.2s;
+            gap: 0.5rem;
+            border: 1px solid var(--glass-border);
+            transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+            cursor: pointer;
         }}
         .preview-btn:hover {{
-            opacity: 0.9;
+            background: rgba(255, 255, 255, 0.15);
+            border-color: var(--text-secondary);
+            transform: translateY(-1px);
+        }}
+        .preview-btn-primary {{
+            background: linear-gradient(135deg, var(--primary), #5B21B6);
+            border-color: transparent;
+            box-shadow: 0 4px 12px rgba(124, 58, 237, 0.25);
+        }}
+        .preview-btn-primary:hover {{
+            background: linear-gradient(135deg, #8B5CF6, var(--primary-hover));
+            box-shadow: 0 6px 16px rgba(124, 58, 237, 0.35);
         }}
         .audio-container {{
             background: var(--card-bg);
-            padding: 2rem;
-            border-radius: 1rem;
-            max-width: 800px;
+            border: 1px solid var(--border-color);
+            padding: 3rem 2rem;
+            border-radius: 1.5rem;
+            max-width: 700px;
             width: 100%;
-            margin: 0 auto;
-            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
-            backdrop-filter: blur(10px);
-            -webkit-backdrop-filter: blur(10px);
+            margin: 2rem auto;
+            box-shadow: var(--shadow-lg);
+            text-align: center;
+        }}
+        .audio-art {{
+            font-size: 4rem;
+            color: var(--primary);
+            margin-bottom: 1.5rem;
+            opacity: 0.85;
         }}
         .plyr {{
-            border-radius: 0.5rem;
+            border-radius: 12px;
             overflow: hidden;
+            border: 1px solid var(--border-color);
         }}
         .plyr--audio .plyr__controls {{
-            background: rgba(255, 255, 255, 0.1);
-            color: var(--text);
-            padding: 1.5rem;
+            background: rgba(255, 255, 255, 0.04) !important;
+            color: var(--text) !important;
+            padding: 1.25rem !important;
+        }}
+        .plyr--audio .plyr__control--pressed {{
+            background: var(--primary) !important;
+        }}
+        .plyr--audio .plyr__progress--played, 
+        .plyr--audio .plyr__volume--display {{
+            color: var(--primary) !important;
         }}
     </style>
 </head>
 <body>
     <div class="preview-header">
         <div>
-            <div class="preview-title">{}</div>
-            <div class="preview-info">{} bytes - {}</div>
+            <div class="preview-title">{name}</div>
+            <div class="preview-info">
+                <i class="fas fa-music"></i> {size} bytes &bull; {content_type}
+            </div>
         </div>
         <div class="preview-actions">
-            <a href="/?p={}" class="preview-btn">Back to folder</a>
-            <a href="/download?p={}" class="preview-btn">Download</a>
+            <a href="/?p={parent}" class="preview-btn">
+                <i class="fas fa-arrow-left"></i> Back to folder
+            </a>
+            <a href="/download?p={path_encoded}" class="preview-btn preview-btn-primary">
+                <i class="fas fa-download"></i> Download
+            </a>
         </div>
     </div>
     <div class="audio-container">
+        <div class="audio-art">
+            <i class="fas fa-headphones-simple"></i>
+        </div>
         <audio id="player" controls>
-            <source src="{}" type="{}">
+            <source src="{audio_src}" type="{content_type}">
             Your browser does not support the audio element.
         </audio>
     </div>
@@ -2708,25 +2878,22 @@ fn render_audio_preview_page(metadata: &PreviewMetadata, file_path: &str) -> Str
                 'current-time',
                 'duration',
                 'mute',
-                'volume',
-                'download'
+                'volume'
             ]
         }});
     </script>
 </body>
 </html>"#,
-        metadata.name,
-        metadata.name,
-        metadata.size,
-        metadata.content_type,
-        Path::new(file_path).parent().unwrap_or(Path::new("/")).to_string_lossy(),
-        urlencoding::encode(file_path),
-        file_path,
-        metadata.content_type
+        name = metadata.name,
+        size = metadata.size,
+        content_type = metadata.content_type,
+        parent = urlencoding::encode(&parent_path),
+        path_encoded = urlencoding::encode(file_path),
+        audio_src = audio_src
     )
 }
 
-fn render_code_preview_page(metadata: &PreviewMetadata, content: &[u8]) -> String {
+fn render_code_preview_page(metadata: &PreviewMetadata, file_path: &str, content: &[u8]) -> String {
     // Get language class for syntax highlighting
     let lang_class = match metadata.extension.as_str() {
         "js" | "jsx" => "javascript",
@@ -2770,76 +2937,112 @@ fn render_code_preview_page(metadata: &PreviewMetadata, content: &[u8]) -> Strin
         "Binary content (preview not available)".to_string()
     };
 
+    let parent_path = Path::new(file_path).parent().unwrap_or(Path::new("/")).to_string_lossy();
+
     format!(r#"<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Code Preview: {}</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+    <title>Code Preview: {name}</title>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.7.0/styles/github-dark.min.css" rel="stylesheet">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.7.0/highlight.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.7.0/languages/{}.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.7.0/languages/{lang}.min.js"></script>
     <style>
         :root {{
-            --primary: #3b82f6;
-            --bg: #1e293b;
-            --text: #f8fafc;
-            --text-secondary: #94a3b8;
-            --code-bg: #282c34;
+            --primary: #7C3AED;
+            --primary-hover: #6D28D9;
+            --bg: #0A0B1A;
+            --card-bg: #1A1B2B;
+            --border-color: #2D2E3D;
+            --text: #FFFFFF;
+            --text-secondary: #94A3B8;
+            --code-bg: #0E0F1E;
+            --glass-bg: rgba(26, 27, 43, 0.75);
+            --glass-border: rgba(255, 255, 255, 0.08);
+            --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.3), 0 2px 4px -1px rgba(0, 0, 0, 0.2);
+            --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.4), 0 4px 6px -2px rgba(0, 0, 0, 0.3);
         }}
+        * {{ box-sizing: border-box; margin: 0; padding: 0; }}
         body {{
             background: var(--bg);
             color: var(--text);
-            font-family: 'Inter', sans-serif;
-            padding: 2rem;
-            margin: 0;
+            font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+            padding: 1.5rem 2rem;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
             line-height: 1.5;
         }}
         .preview-header {{
             display: flex;
             justify-content: space-between;
             align-items: center;
-            margin-bottom: 1rem;
+            margin-bottom: 2rem;
             position: sticky;
             top: 0;
-            background: var(--bg);
-            padding: 1rem 0;
-            z-index: 10;
+            background: var(--glass-bg);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            padding: 1rem 1.5rem;
+            border-radius: 12px;
+            border: 1px solid var(--glass-border);
+            box-shadow: var(--shadow-md);
+            z-index: 100;
         }}
         .preview-title {{
             font-size: 1.25rem;
-            font-weight: 600;
+            font-weight: 700;
+            color: var(--text);
+            letter-spacing: -0.02em;
         }}
         .preview-info {{
             color: var(--text-secondary);
-            font-size: 0.875rem;
+            font-size: 0.85rem;
+            margin-top: 0.25rem;
+            font-weight: 500;
         }}
         .preview-actions {{
             display: flex;
-            gap: 0.5rem;
+            gap: 0.75rem;
         }}
         .preview-btn {{
-            background: var(--primary);
-            color: white;
+            background: rgba(255, 255, 255, 0.08);
+            color: var(--text);
             text-decoration: none;
-            padding: 0.5rem 1rem;
-            border-radius: 0.375rem;
+            padding: 0.6rem 1.2rem;
+            border-radius: 8px;
             font-size: 0.875rem;
-            font-weight: 500;
+            font-weight: 600;
             display: inline-flex;
             align-items: center;
-            transition: all 0.2s;
+            gap: 0.5rem;
+            border: 1px solid var(--glass-border);
+            transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+            cursor: pointer;
         }}
         .preview-btn:hover {{
-            opacity: 0.9;
+            background: rgba(255, 255, 255, 0.15);
+            border-color: var(--text-secondary);
+            transform: translateY(-1px);
+        }}
+        .preview-btn-primary {{
+            background: linear-gradient(135deg, var(--primary), #5B21B6);
+            border-color: transparent;
+            box-shadow: 0 4px 12px rgba(124, 58, 237, 0.25);
+        }}
+        .preview-btn-primary:hover {{
+            background: linear-gradient(135deg, #8B5CF6, var(--primary-hover));
+            box-shadow: 0 6px 16px rgba(124, 58, 237, 0.35);
         }}
         .code-container {{
             background: var(--code-bg);
-            border-radius: 0.5rem;
+            border-radius: 1rem;
             overflow: hidden;
-            margin: 0;
-            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+            border: 1px solid var(--border-color);
+            box-shadow: var(--shadow-lg);
         }}
         pre {{
             margin: 0;
@@ -2849,62 +3052,57 @@ fn render_code_preview_page(metadata: &PreviewMetadata, content: &[u8]) -> Strin
         code {{
             font-family: 'Fira Code', monospace !important;
             font-size: 0.9rem !important;
-            line-height: 1.5 !important;
+            line-height: 1.6 !important;
         }}
         .hljs {{
             background: transparent !important;
             padding: 0 !important;
-        }}
-        .line-numbers {{
-            position: absolute;
-            left: 0;
-            top: 0;
-            padding: 1.5rem 0.5rem;
-            color: var(--text-secondary);
-            background: rgba(0, 0, 0, 0.2);
-            text-align: right;
-            user-select: none;
         }}
     </style>
 </head>
 <body>
     <div class="preview-header">
         <div>
-            <div class="preview-title">{}</div>
-            <div class="preview-info">{} bytes - {}</div>
+            <div class="preview-title">{name}</div>
+            <div class="preview-info">
+                <i class="fas fa-file-code"></i> {size} bytes &bull; {content_type}
+            </div>
         </div>
         <div class="preview-actions">
-            <a href="/?p={}" class="preview-btn">Back to folder</a>
-            <a href="/download?p={}" class="preview-btn">Download</a>
-            <button id="copyBtn" class="preview-btn">Copy Code</button>
+            <a href="/?p={parent}" class="preview-btn">
+                <i class="fas fa-arrow-left"></i> Back to folder
+            </a>
+            <a href="/download?p={path_encoded}" class="preview-btn preview-btn-primary">
+                <i class="fas fa-download"></i> Download
+            </a>
+            <button id="copyBtn" class="preview-btn">
+                <i class="fas fa-copy"></i> Copy Code
+            </button>
         </div>
     </div>
     <div class="code-container">
-        <pre><code class="language-{}">{}</code></pre>
+        <pre><code class="language-{lang}">{code_text}</code></pre>
     </div>
     <script>
         hljs.highlightAll();
         
-        // Add copy functionality
         document.getElementById('copyBtn').addEventListener('click', function() {{
             const code = document.querySelector('code').innerText;
             navigator.clipboard.writeText(code).then(() => {{
-                this.textContent = 'Copied!';
-                setTimeout(() => this.textContent = 'Copy Code', 2000);
+                this.innerHTML = '<i class="fas fa-check"></i> Copied!';
+                setTimeout(() => this.innerHTML = '<i class="fas fa-copy"></i> Copy Code', 2000);
             }});
         }});
     </script>
 </body>
 </html>"#,
-        metadata.name,
-        lang_class,
-        metadata.name,
-        metadata.size,
-        metadata.content_type,
-        Path::new(&metadata.name).parent().unwrap_or(Path::new("/")).to_string_lossy(),
-        urlencoding::encode(&metadata.name),
-        lang_class,
-        htmlescape::encode_minimal(&preview_text)
+        name = metadata.name,
+        lang = lang_class,
+        size = metadata.size,
+        content_type = metadata.content_type,
+        parent = urlencoding::encode(&parent_path),
+        path_encoded = urlencoding::encode(file_path),
+        code_text = htmlescape::encode_minimal(&preview_text)
     )
 }
 
@@ -2915,78 +3113,109 @@ fn render_pdf_preview_page(metadata: &PreviewMetadata, file_path: &str, content:
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>PDF Preview: {0}</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
     <style>
         :root {{
-            --primary: #3b82f6;
-            --bg: #1e293b;
-            --text: #f8fafc;
-            --text-secondary: #94a3b8;
+            --primary: #7C3AED;
+            --primary-hover: #6D28D9;
+            --bg: #0A0B1A;
+            --card-bg: #1A1B2B;
+            --border-color: #2D2E3D;
+            --text: #FFFFFF;
+            --text-secondary: #94A3B8;
+            --glass-bg: rgba(26, 27, 43, 0.75);
+            --glass-border: rgba(255, 255, 255, 0.08);
+            --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.3), 0 2px 4px -1px rgba(0, 0, 0, 0.2);
+            --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.4), 0 4px 6px -2px rgba(0, 0, 0, 0.3);
         }}
+        * {{ box-sizing: border-box; margin: 0; padding: 0; }}
         body {{
             background: var(--bg);
             color: var(--text);
-            font-family: 'Inter', sans-serif;
-            padding: 2rem;
-            margin: 0;
+            font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+            padding: 1.5rem 2rem;
             min-height: 100vh;
             display: flex;
             flex-direction: column;
+            line-height: 1.5;
         }}
         .preview-header {{
             display: flex;
             justify-content: space-between;
             align-items: center;
-            margin-bottom: 1rem;
+            margin-bottom: 2rem;
             position: sticky;
             top: 0;
-            background: var(--bg);
-            padding: 1rem 0;
-            z-index: 10;
+            background: var(--glass-bg);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            padding: 1rem 1.5rem;
+            border-radius: 12px;
+            border: 1px solid var(--glass-border);
+            box-shadow: var(--shadow-md);
+            z-index: 100;
         }}
         .preview-title {{
             font-size: 1.25rem;
-            font-weight: 600;
+            font-weight: 700;
+            color: var(--text);
+            letter-spacing: -0.02em;
         }}
         .preview-info {{
             color: var(--text-secondary);
-            font-size: 0.875rem;
+            font-size: 0.85rem;
+            margin-top: 0.25rem;
+            font-weight: 500;
         }}
         .preview-actions {{
             display: flex;
-            gap: 0.5rem;
+            gap: 0.75rem;
         }}
         .preview-btn {{
-            background: var(--primary);
-            color: white;
+            background: rgba(255, 255, 255, 0.08);
+            color: var(--text);
             text-decoration: none;
-            padding: 0.5rem 1rem;
-            border-radius: 0.375rem;
+            padding: 0.6rem 1.2rem;
+            border-radius: 8px;
             font-size: 0.875rem;
-            font-weight: 500;
+            font-weight: 600;
             display: inline-flex;
             align-items: center;
-            transition: all 0.2s;
-            border: none;
+            gap: 0.5rem;
+            border: 1px solid var(--glass-border);
+            transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
             cursor: pointer;
         }}
         .preview-btn:hover {{
-            opacity: 0.9;
+            background: rgba(255, 255, 255, 0.15);
+            border-color: var(--text-secondary);
+            transform: translateY(-1px);
+        }}
+        .preview-btn-primary {{
+            background: linear-gradient(135deg, var(--primary), #5B21B6);
+            border-color: transparent;
+            box-shadow: 0 4px 12px rgba(124, 58, 237, 0.25);
+        }}
+        .preview-btn-primary:hover {{
+            background: linear-gradient(135deg, #8B5CF6, var(--primary-hover));
+            box-shadow: 0 6px 16px rgba(124, 58, 237, 0.35);
         }}
         .preview-layout {{
             display: flex;
             gap: 1.5rem;
             flex: 1;
             padding: 1rem;
-            height: calc(100vh - 120px);
+            height: calc(100vh - 150px);
             overflow: hidden;
         }}
         .thumbnail-sidebar {{
             width: 180px;
             flex-shrink: 0;
-            background: rgba(0, 0, 0, 0.2);
-            border-radius: 0.5rem;
+            background: rgba(26, 27, 43, 0.5);
+            border: 1px solid var(--border-color);
+            border-radius: 0.75rem;
             padding: 0.75rem;
             overflow-y: auto;
             height: 100%;
@@ -3006,22 +3235,21 @@ fn render_pdf_preview_page(metadata: &PreviewMetadata, file_path: &str, content:
             transition: all 0.2s;
             background: rgba(255, 255, 255, 0.05);
             padding: 0.25rem;
+            border: 1px solid transparent;
         }}
         .thumbnail-item:hover {{
             transform: translateY(-2px);
             background: rgba(255, 255, 255, 0.1);
         }}
         .thumbnail-item.active {{
-            outline: 2px solid var(--primary);
-            background: rgba(59, 130, 246, 0.1);
+            border-color: var(--primary);
+            background: rgba(124, 58, 237, 0.1);
         }}
         .thumbnail-canvas {{
             width: 100%;
             height: auto;
             display: block;
-            background: white;
             border-radius: 0.25rem;
-            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
         }}
         .thumbnail-number {{
             position: absolute;
@@ -3036,10 +3264,11 @@ fn render_pdf_preview_page(metadata: &PreviewMetadata, file_path: &str, content:
         }}
         .preview-container {{
             flex: 1;
-            background: white;
-            border-radius: 0.5rem;
+            background: #111322;
+            border: 1px solid var(--border-color);
+            border-radius: 0.75rem;
             overflow: hidden;
-            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            box-shadow: var(--shadow-lg);
             position: relative;
             display: flex;
             align-items: center;
@@ -3050,13 +3279,16 @@ fn render_pdf_preview_page(metadata: &PreviewMetadata, file_path: &str, content:
             max-width: 100%;
             max-height: 100%;
             display: block;
+            background: #fff;
+            border-radius: 4px;
         }}
         #loading {{
             position: absolute;
             top: 50%;
             left: 50%;
             transform: translate(-50%, -50%);
-            background: rgba(0, 0, 0, 0.8);
+            background: rgba(26, 27, 43, 0.9);
+            border: 1px solid var(--border-color);
             color: white;
             padding: 1rem 2rem;
             border-radius: 0.5rem;
@@ -3068,49 +3300,44 @@ fn render_pdf_preview_page(metadata: &PreviewMetadata, file_path: &str, content:
             bottom: 2rem;
             left: 50%;
             transform: translateX(-50%);
-            background: rgba(0, 0, 0, 0.85);
+            background: rgba(26, 27, 43, 0.95);
+            border: 1px solid var(--border-color);
             padding: 0.75rem 1rem;
             border-radius: 0.75rem;
             display: flex;
             gap: 0.75rem;
             align-items: center;
             backdrop-filter: blur(8px);
-            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            box-shadow: var(--shadow-lg);
             z-index: 100;
         }}
         #page-num {{
             color: white;
             margin: 0 0.75rem;
             font-size: 0.875rem;
+            font-weight: 600;
         }}
         #zoom-controls {{
             display: flex;
             gap: 0.375rem;
             margin-left: 1rem;
-            border-left: 1px solid rgba(255, 255, 255, 0.2);
+            border-left: 1px solid rgba(255, 255, 255, 0.15);
             padding-left: 1rem;
         }}
         .control-btn {{
-            background: rgba(255, 255, 255, 0.1);
-            border: 1px solid rgba(255, 255, 255, 0.2);
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid var(--glass-border);
             color: white;
-            padding: 0.375rem 0.75rem;
+            padding: 0.4rem 0.8rem;
             border-radius: 0.375rem;
             cursor: pointer;
             font-size: 0.875rem;
+            font-weight: 600;
             transition: all 0.2s;
         }}
         .control-btn:hover {{
-            background: rgba(255, 255, 255, 0.2);
-        }}
-        .preview-header {{
-            position: sticky;
-            top: 0;
-            background: var(--bg);
-            padding: 1rem;
-            margin: -1rem -1rem 0;
-            z-index: 10;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            background: rgba(255, 255, 255, 0.15);
+            border-color: var(--text-secondary);
         }}
         .error-message {{
             text-align: center;
@@ -3127,8 +3354,8 @@ fn render_pdf_preview_page(metadata: &PreviewMetadata, file_path: &str, content:
         }}
         .view-toggle {{
             display: flex;
-            background: rgba(0, 0, 0, 0.25);
-            border: 1px solid rgba(255, 255, 255, 0.1);
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid var(--border-color);
             border-radius: 0.5rem;
             padding: 0.25rem;
         }}
@@ -3139,7 +3366,7 @@ fn render_pdf_preview_page(metadata: &PreviewMetadata, file_path: &str, content:
             padding: 0.35rem 1rem;
             border-radius: 0.375rem;
             font-size: 0.85rem;
-            font-weight: 500;
+            font-weight: 600;
             cursor: pointer;
             transition: all 0.2s;
         }}
@@ -3156,12 +3383,13 @@ fn render_pdf_preview_page(metadata: &PreviewMetadata, file_path: &str, content:
             flex-direction: column;
         }}
         .code-container {{
-            background: #1e1e1e;
-            height: calc(100vh - 120px);
+            background: #0E0F1E;
+            height: calc(100vh - 150px);
             overflow: auto;
             margin: 1rem;
-            border-radius: 0.5rem;
-            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 0.75rem;
+            border: 1px solid var(--border-color);
+            box-shadow: var(--shadow-lg);
         }}
         pre {{
             margin: 0;
@@ -3506,7 +3734,7 @@ fn render_office_preview_page(metadata: &PreviewMetadata, file_path: &str) -> St
     // Read raw file content for Hex dump
     let hex_dump = if let Ok(mut file) = std::fs::File::open(file_path) {
         let mut buffer = Vec::new();
-        let _ = file.read_to_end(&mut buffer);
+        let _ = file.take(8192).read_to_end(&mut buffer);
         render_hex_dump(&buffer)
     } else {
         "Failed to read file content for hex dump".to_string()
@@ -3515,54 +3743,102 @@ fn render_office_preview_page(metadata: &PreviewMetadata, file_path: &str) -> St
     let parent_path = Path::new(file_path).parent().unwrap_or(Path::new("/")).to_string_lossy();
     let encoded_path = urlencoding::encode(file_path);
 
-    format!(r#"<!DOCTYPE html>
+    format!(r##"<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Document Preview: {0}</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- Dependencies for Office Visual Renderers -->
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.7.1/jszip.min.js"></script>
+    <script>
+        window.JSZip3 = window.JSZip; // Save JSZip v3 reference
+    </script>
+    
+    <!-- docx-preview for DOCX -->
+    <script src="https://unpkg.com/docx-preview@0.1.15/dist/docx-preview.min.js"></script>
+    
+    <!-- SheetJS for XLSX -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    
+    <!-- Load JSZip 2.x for PPTXjs -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/2.6.1/jszip.min.js"></script>
+    
+    <!-- pptxjs for PPTX (from GitHub CDN) -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/meshesha/PPTXjs@master/css/pptxjs.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/meshesha/PPTXjs@master/css/nv.d3.min.css">
+    <script src="https://cdn.jsdelivr.net/gh/meshesha/PPTXjs@master/js/filereader.js"></script>
+    <script src="https://cdn.jsdelivr.net/gh/meshesha/PPTXjs@master/js/d3.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/gh/meshesha/PPTXjs@master/js/nv.d3.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/gh/meshesha/PPTXjs@master/js/pptxjs.js"></script>
+    <script src="https://cdn.jsdelivr.net/gh/meshesha/PPTXjs@master/js/divs2slides.js"></script>
+    <script>
+        window.JSZip2 = window.JSZip; // Save JSZip v2 reference
+        window.JSZip = window.JSZip3; // Restore JSZip v3 as default
+    </script>
+    
     <style>
         :root {{
-            --primary: #3b82f6;
-            --bg: #0f172a;
-            --card-bg: #1e293b;
-            --border: #334155;
-            --text: #f8fafc;
-            --text-secondary: #94a3b8;
+            --primary: #7C3AED;
+            --primary-hover: #6D28D9;
+            --bg: #0A0B1A;
+            --card-bg: #1A1B2B;
+            --border-color: #2D2E3D;
+            --text: #FFFFFF;
+            --text-secondary: #94A3B8;
+            --glass-bg: rgba(26, 27, 43, 0.75);
+            --glass-border: rgba(255, 255, 255, 0.08);
+            --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.3), 0 2px 4px -1px rgba(0, 0, 0, 0.2);
+            --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.4), 0 4px 6px -2px rgba(0, 0, 0, 0.3);
         }}
+        * {{ box-sizing: border-box; margin: 0; padding: 0; }}
         body {{
             background: var(--bg);
             color: var(--text);
-            font-family: 'Inter', sans-serif;
+            font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
             margin: 0;
-            padding: 0;
-            height: 100vh;
+            padding: 1.5rem 2rem;
+            min-height: 100vh;
             display: flex;
             flex-direction: column;
+            line-height: 1.5;
             overflow: hidden;
         }}
         .preview-header {{
             display: flex;
             justify-content: space-between;
             align-items: center;
-            background: var(--card-bg);
-            border-bottom: 1px solid var(--border);
-            padding: 0.75rem 1.5rem;
-            z-index: 10;
+            margin-bottom: 2rem;
+            position: sticky;
+            top: 0;
+            background: var(--glass-bg);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            padding: 1rem 1.5rem;
+            border-radius: 12px;
+            border: 1px solid var(--glass-border);
+            box-shadow: var(--shadow-md);
+            z-index: 100;
         }}
         .preview-title-container {{
             display: flex;
             flex-direction: column;
         }}
         .preview-title {{
-            font-size: 1.1rem;
-            font-weight: 600;
+            font-size: 1.25rem;
+            font-weight: 700;
+            color: var(--text);
+            letter-spacing: -0.02em;
         }}
         .preview-info {{
             color: var(--text-secondary);
-            font-size: 0.75rem;
-            margin-top: 0.15rem;
+            font-size: 0.85rem;
+            margin-top: 0.25rem;
+            font-weight: 500;
         }}
         .preview-controls {{
             display: flex;
@@ -3571,8 +3847,8 @@ fn render_office_preview_page(metadata: &PreviewMetadata, file_path: &str) -> St
         }}
         .view-toggle {{
             display: flex;
-            background: rgba(0, 0, 0, 0.25);
-            border: 1px solid var(--border);
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid var(--border-color);
             border-radius: 0.5rem;
             padding: 0.25rem;
         }}
@@ -3583,7 +3859,7 @@ fn render_office_preview_page(metadata: &PreviewMetadata, file_path: &str) -> St
             padding: 0.35rem 1rem;
             border-radius: 0.375rem;
             font-size: 0.85rem;
-            font-weight: 500;
+            font-weight: 600;
             cursor: pointer;
             transition: all 0.2s;
         }}
@@ -3593,38 +3869,42 @@ fn render_office_preview_page(metadata: &PreviewMetadata, file_path: &str) -> St
         }}
         .preview-actions {{
             display: flex;
-            gap: 0.5rem;
+            gap: 0.75rem;
         }}
         .preview-btn {{
-            background: rgba(255, 255, 255, 0.05);
-            border: 1px solid var(--border);
+            background: rgba(255, 255, 255, 0.08);
             color: var(--text);
             text-decoration: none;
-            padding: 0.4rem 0.85rem;
-            border-radius: 0.375rem;
-            font-size: 0.85rem;
-            font-weight: 500;
+            padding: 0.6rem 1.2rem;
+            border-radius: 8px;
+            font-size: 0.875rem;
+            font-weight: 600;
             display: inline-flex;
             align-items: center;
-            gap: 0.35rem;
+            gap: 0.5rem;
+            border: 1px solid var(--glass-border);
+            transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
             cursor: pointer;
-            transition: all 0.2s;
         }}
         .preview-btn:hover {{
-            background: rgba(255, 255, 255, 0.1);
+            background: rgba(255, 255, 255, 0.15);
+            border-color: var(--text-secondary);
+            transform: translateY(-1px);
         }}
         .preview-btn-primary {{
-            background: var(--primary);
-            border-color: var(--primary);
+            background: linear-gradient(135deg, var(--primary), #5B21B6);
+            border-color: transparent;
+            box-shadow: 0 4px 12px rgba(124, 58, 237, 0.25);
         }}
         .preview-btn-primary:hover {{
-            background: #2563eb;
+            background: linear-gradient(135deg, #8B5CF6, var(--primary-hover));
+            box-shadow: 0 6px 16px rgba(124, 58, 237, 0.35);
         }}
         .content-area {{
             flex: 1;
             position: relative;
             width: 100%;
-            height: calc(100vh - 60px);
+            height: calc(100vh - 150px);
         }}
         .view-pane {{
             position: absolute;
@@ -3639,27 +3919,31 @@ fn render_office_preview_page(metadata: &PreviewMetadata, file_path: &str) -> St
             display: block;
         }}
         .reader-container {{
-            max-width: 800px;
-            margin: 2rem auto;
+            max-width: 850px;
+            margin: 1rem auto 2rem;
             padding: 2.5rem;
             background: var(--card-bg);
-            border: 1px solid var(--border);
-            border-radius: 0.75rem;
-            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
-            line-height: 1.6;
+            border: 1px solid var(--border-color);
+            border-radius: 1rem;
+            box-shadow: var(--shadow-lg);
+            line-height: 1.7;
             color: #e2e8f0;
             white-space: pre-wrap;
+            font-size: 0.95rem;
         }}
         .reader-unsupported {{
             text-align: center;
-            padding: 3rem;
+            padding: 4rem 2rem;
             color: var(--text-secondary);
+            font-weight: 500;
         }}
         .code-container {{
-            background: #1e1e1e;
-            height: 100%;
+            background: #0E0F1E;
+            height: calc(100vh - 150px);
             overflow: auto;
-            margin: 0;
+            border-radius: 1rem;
+            border: 1px solid var(--border-color);
+            box-shadow: var(--shadow-lg);
         }}
         pre {{
             margin: 0;
@@ -3668,6 +3952,156 @@ fn render_office_preview_page(metadata: &PreviewMetadata, file_path: &str) -> St
         code {{
             font-family: 'Fira Code', monospace !important;
             font-size: 0.9rem !important;
+            color: #e2e8f0;
+        }}
+        
+        /* High-Fidelity Visual Renderers Viewports */
+        .rendered-container {{
+            width: 100%;
+            height: calc(100vh - 150px);
+            overflow: auto;
+            border-radius: 1rem;
+            border: 1px solid var(--border-color);
+            background: #0E0F1E;
+            box-shadow: var(--shadow-lg);
+            position: relative;
+        }}
+        
+        /* DOCX styling */
+        #docx-viewport {{
+            background: transparent;
+            padding: 2rem;
+            display: flex;
+            justify-content: center;
+        }}
+        .docx-wrapper {{
+            background: transparent !important;
+            padding: 0 !important;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 1.5rem;
+        }}
+        .docx {{
+            background: white !important;
+            color: black !important;
+            box-shadow: var(--shadow-lg) !important;
+            border-radius: 8px !important;
+            padding: 3rem !important;
+            max-width: 850px;
+            width: 100%;
+            min-height: 1100px;
+        }}
+        
+        /* XLSX styling */
+        #xlsx-viewport {{
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+            background: var(--card-bg);
+        }}
+        .sheet-tabs {{
+            display: flex;
+            background: rgba(0, 0, 0, 0.4);
+            border-bottom: 1px solid var(--border-color);
+            overflow-x: auto;
+            padding: 0.5rem 1rem 0;
+            gap: 0.5rem;
+        }}
+        .sheet-tab-btn {{
+            background: transparent;
+            border: 1px solid transparent;
+            border-bottom: none;
+            border-radius: 6px 6px 0 0;
+            color: var(--text-secondary);
+            padding: 0.5rem 1.25rem;
+            font-size: 0.85rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+        }}
+        .sheet-tab-btn:hover {{
+            color: var(--text);
+            background: rgba(255, 255, 255, 0.05);
+        }}
+        .sheet-tab-btn.active {{
+            color: var(--text);
+            background: #121324;
+            border-color: var(--border-color);
+        }}
+        .sheets-content {{
+            flex: 1;
+            overflow: auto;
+            padding: 1.5rem;
+            background: #121324;
+        }}
+        .sheet-pane {{
+            display: none;
+        }}
+        .sheet-pane.active {{
+            display: block;
+        }}
+        .sheet-pane table {{
+            border-collapse: collapse;
+            width: max-content;
+            min-width: 100%;
+            font-size: 0.9rem;
+            color: #e2e8f0;
+            border: 1px solid var(--border-color);
+        }}
+        .sheet-pane th, .sheet-pane td {{
+            border: 1px solid var(--border-color);
+            padding: 0.5rem 0.75rem;
+            text-align: left;
+        }}
+        .sheet-pane tr:nth-child(even) {{
+            background: rgba(255, 255, 255, 0.02);
+        }}
+        .sheet-pane tr:hover {{
+            background: rgba(255, 255, 255, 0.05);
+        }}
+        
+        /* PPTX styling */
+        #pptx-viewport {{
+            padding: 2rem;
+            display: flex;
+            justify-content: center;
+            background: #0E0F1E;
+            min-height: 100%;
+        }}
+        #pptx-viewport .pptx-wrapper {{
+            max-width: 1000px;
+            width: 100%;
+        }}
+        .sheets-content::-webkit-scrollbar {{
+            width: 8px;
+            height: 8px;
+        }}
+        .sheets-content::-webkit-scrollbar-track {{
+            background: rgba(0,0,0,0.1);
+        }}
+        .sheets-content::-webkit-scrollbar-thumb {{
+            background: var(--border-color);
+            border-radius: 4px;
+        }}
+        .sheets-content::-webkit-scrollbar-thumb:hover {{
+            background: var(--text-secondary);
+        }}
+        
+        /* Custom slide sizes inside pptx viewer container */
+        #pptx-container {{
+            width: 100%;
+        }}
+        #pptx-container .slide {{
+            background: white !important;
+            color: black !important;
+            margin: 0 auto 2rem auto !important;
+            box-shadow: var(--shadow-lg) !important;
+            border-radius: 8px !important;
+            overflow: hidden !important;
+        }}
+        #pptx-container .slide * {{
+            color: black !important;
         }}
     </style>
 </head>
@@ -3679,7 +4113,8 @@ fn render_office_preview_page(metadata: &PreviewMetadata, file_path: &str) -> St
         </div>
         <div class="preview-controls">
             <div class="view-toggle">
-                <button class="toggle-btn active" id="btn-rendered" onclick="switchView('rendered')">Document Text</button>
+                <button class="toggle-btn active" id="btn-rendered" onclick="switchView('rendered')">Rendered View</button>
+                <button class="toggle-btn" id="btn-text" onclick="switchView('text')">Extracted Text</button>
                 <button class="toggle-btn" id="btn-raw" onclick="switchView('raw')">View Raw Hex</button>
             </div>
             <div class="preview-actions">
@@ -3690,11 +4125,33 @@ fn render_office_preview_page(metadata: &PreviewMetadata, file_path: &str) -> St
     </div>
     
     <div class="content-area">
+        <!-- Rendered View Pane -->
         <div class="view-pane active" id="pane-rendered">
+            <div class="rendered-container">
+                <div id="loading-spinner" style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 1rem; color: var(--text-secondary);">
+                    <i class="fas fa-spinner fa-spin fa-2x"></i>
+                    <span>Parsing Document View...</span>
+                </div>
+                
+                <div id="docx-viewport" style="display: none;"></div>
+                <div id="xlsx-viewport" style="display: none;">
+                    <div class="sheet-tabs" id="sheet-tabs"></div>
+                    <div class="sheets-content" id="sheets-content"></div>
+                </div>
+                <div id="pptx-viewport" style="display: none;">
+                    <div id="pptx-container"></div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Extracted Text Pane -->
+        <div class="view-pane" id="pane-text">
             <div class="{5}">
 {6}
             </div>
         </div>
+        
+        <!-- Raw Hex Pane -->
         <div class="view-pane" id="pane-raw">
             <div class="code-container">
                 <pre><code class="language-plaintext">{7}</code></pre>
@@ -3703,6 +4160,9 @@ fn render_office_preview_page(metadata: &PreviewMetadata, file_path: &str) -> St
     </div>
 
     <script>
+        const ext = "{8}";
+        const encodedPath = "{4}";
+        
         function switchView(view) {{
             document.querySelectorAll('.toggle-btn').forEach(b => b.classList.remove('active'));
             document.querySelectorAll('.view-pane').forEach(p => p.classList.remove('active'));
@@ -3710,14 +4170,109 @@ fn render_office_preview_page(metadata: &PreviewMetadata, file_path: &str) -> St
             if (view === 'rendered') {{
                 document.getElementById('btn-rendered').classList.add('active');
                 document.getElementById('pane-rendered').classList.add('active');
+            }} else if (view === 'text') {{
+                document.getElementById('btn-text').classList.add('active');
+                document.getElementById('pane-text').classList.add('active');
             }} else {{
                 document.getElementById('btn-raw').classList.add('active');
                 document.getElementById('pane-raw').classList.add('active');
             }}
         }}
+
+        document.addEventListener("DOMContentLoaded", function() {{
+            const url = "/raw?p=" + encodedPath;
+            
+            // Auto spinner timeout protection
+            setTimeout(() => {{
+                const spinner = document.getElementById("loading-spinner");
+                if (spinner && spinner.style.display !== "none") {{
+                    spinner.style.display = "none";
+                }}
+            }}, 5000);
+            
+            if (ext === "docx") {{
+                document.getElementById("docx-viewport").style.display = "block";
+                window.JSZip = window.JSZip3;
+                fetch(url)
+                    .then(res => res.arrayBuffer())
+                    .then(buffer => {{
+                        document.getElementById("loading-spinner").style.display = "none";
+                        docx.renderAsync(buffer, document.getElementById("docx-viewport"))
+                            .catch(err => {{
+                                console.error("DOCX render error:", err);
+                                document.getElementById("docx-viewport").innerHTML = "<div style='padding: 3rem; text-align: center; color: var(--text-secondary);'>Failed to render document. Try using Extracted Text view.</div>";
+                            }});
+                    }});
+            }} else if (ext === "xlsx") {{
+                document.getElementById("xlsx-viewport").style.display = "flex";
+                fetch(url)
+                    .then(res => res.arrayBuffer())
+                    .then(buffer => {{
+                        document.getElementById("loading-spinner").style.display = "none";
+                        try {{
+                            const data = new Uint8Array(buffer);
+                            const workbook = XLSX.read(data, {{type: 'array'}});
+                            
+                            const tabsContainer = document.getElementById('sheet-tabs');
+                            const contentContainer = document.getElementById('sheets-content');
+                            
+                            workbook.SheetNames.forEach((sheetName, index) => {{
+                                const btn = document.createElement('button');
+                                btn.className = 'sheet-tab-btn' + (index === 0 ? ' active' : '');
+                                btn.innerText = sheetName;
+                                btn.onclick = () => {{
+                                    document.querySelectorAll('.sheet-tab-btn').forEach(b => b.classList.remove('active'));
+                                    document.querySelectorAll('.sheet-pane').forEach(p => p.classList.remove('active'));
+                                    btn.classList.add('active');
+                                    document.getElementById('sheet-pane-' + index).classList.add('active');
+                                }};
+                                tabsContainer.appendChild(btn);
+                                
+                                const pane = document.createElement('div');
+                                pane.className = 'sheet-pane' + (index === 0 ? ' active' : '');
+                                pane.id = 'sheet-pane-' + index;
+                                
+                                const sheet = workbook.Sheets[sheetName];
+                                const html = XLSX.utils.sheet_to_html(sheet, {{ header: '', footer: '' }});
+                                pane.innerHTML = html;
+                                contentContainer.appendChild(pane);
+                            }});
+                        }} catch (err) {{
+                            console.error("XLSX render error:", err);
+                            document.getElementById("xlsx-viewport").innerHTML = "<div style='padding: 3rem; text-align: center; color: var(--text-secondary);'>Failed to parse spreadsheet. Try using Extracted Text view.</div>";
+                        }}
+                    }});
+            }} else if (ext === "pptx") {{
+                document.getElementById("pptx-viewport").style.display = "block";
+                try {{
+                    window.JSZip = window.JSZip2;
+                    $("#pptx-container").pptxToHtml({{
+                        pptxFileUrl: url,
+                        slidesScale: "100%",
+                        slideMode: true,
+                        keyBoardShortCut: true,
+                        resultShow: false,
+                        genericErrorText: "Failed to render slide presentation.",
+                        onProcessStart: function() {{
+                            console.log("PPTX processing started");
+                        }},
+                        onComplete: function() {{
+                            document.getElementById("loading-spinner").style.display = "none";
+                            console.log("PPTX processing complete");
+                        }}
+                    }});
+                }} catch (err) {{
+                    console.error("PPTX render error:", err);
+                    document.getElementById("pptx-viewport").innerHTML = "<div style='padding: 3rem; text-align: center; color: var(--text-secondary);'>Failed to load slide presentation. Try using Extracted Text view.</div>";
+                }}
+            }} else {{
+                document.getElementById("loading-spinner").style.display = "none";
+                switchView('text');
+            }}
+        }});
     </script>
 </body>
-</html>"#,
+</html>"##,
         metadata.name,
         metadata.size,
         metadata.content_type,
@@ -3725,18 +4280,23 @@ fn render_office_preview_page(metadata: &PreviewMetadata, file_path: &str) -> St
         encoded_path,
         if has_extracted { "reader-container" } else { "reader-container reader-unsupported" },
         display_text,
-        hex_dump
+        hex_dump,
+        ext
     )
 }
 
 fn render_3d_preview_page(metadata: &PreviewMetadata, file_path: &str) -> String {
+    let parent_path = Path::new(file_path).parent().unwrap_or(Path::new("/")).to_string_lossy();
+    let model_src = format!("/raw?p={}", urlencoding::encode(file_path));
+
     format!(r#"<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>3D Preview: {}</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+    <title>3D Preview: {name}</title>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
@@ -3745,60 +4305,99 @@ fn render_3d_preview_page(metadata: &PreviewMetadata, file_path: &str) -> String
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/FBXLoader.js"></script>
     <style>
         :root {{
-            --primary: #3b82f6;
-            --bg: #1e293b;
-            --text: #f8fafc;
-            --text-secondary: #94a3b8;
+            --primary: #7C3AED;
+            --primary-hover: #6D28D9;
+            --bg: #0A0B1A;
+            --card-bg: #1A1B2B;
+            --border-color: #2D2E3D;
+            --text: #FFFFFF;
+            --text-secondary: #94A3B8;
+            --glass-bg: rgba(26, 27, 43, 0.75);
+            --glass-border: rgba(255, 255, 255, 0.08);
+            --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.3), 0 2px 4px -1px rgba(0, 0, 0, 0.2);
+            --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.4), 0 4px 6px -2px rgba(0, 0, 0, 0.3);
         }}
+        * {{ box-sizing: border-box; margin: 0; padding: 0; }}
         body {{
             background: var(--bg);
             color: var(--text);
-            font-family: 'Inter', sans-serif;
-            padding: 2rem;
-            margin: 0;
+            font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+            padding: 1.5rem 2rem;
             min-height: 100vh;
             display: flex;
             flex-direction: column;
+            line-height: 1.5;
+            overflow: hidden;
         }}
         .preview-header {{
             display: flex;
             justify-content: space-between;
             align-items: center;
-            margin-bottom: 1rem;
+            margin-bottom: 2rem;
+            position: sticky;
+            top: 0;
+            background: var(--glass-bg);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            padding: 1rem 1.5rem;
+            border-radius: 12px;
+            border: 1px solid var(--glass-border);
+            box-shadow: var(--shadow-md);
+            z-index: 100;
         }}
         .preview-title {{
             font-size: 1.25rem;
-            font-weight: 600;
+            font-weight: 700;
+            color: var(--text);
+            letter-spacing: -0.02em;
         }}
         .preview-info {{
             color: var(--text-secondary);
-            font-size: 0.875rem;
+            font-size: 0.85rem;
+            margin-top: 0.25rem;
+            font-weight: 500;
         }}
         .preview-actions {{
             display: flex;
-            gap: 0.5rem;
+            gap: 0.75rem;
         }}
         .preview-btn {{
-            background: var(--primary);
-            color: white;
+            background: rgba(255, 255, 255, 0.08);
+            color: var(--text);
             text-decoration: none;
-            padding: 0.5rem 1rem;
-            border-radius: 0.375rem;
+            padding: 0.6rem 1.2rem;
+            border-radius: 8px;
             font-size: 0.875rem;
-            font-weight: 500;
+            font-weight: 600;
             display: inline-flex;
             align-items: center;
-            transition: all 0.2s;
+            gap: 0.5rem;
+            border: 1px solid var(--glass-border);
+            transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+            cursor: pointer;
         }}
         .preview-btn:hover {{
-            opacity: 0.9;
+            background: rgba(255, 255, 255, 0.15);
+            border-color: var(--text-secondary);
+            transform: translateY(-1px);
+        }}
+        .preview-btn-primary {{
+            background: linear-gradient(135deg, var(--primary), #5B21B6);
+            border-color: transparent;
+            box-shadow: 0 4px 12px rgba(124, 58, 237, 0.25);
+        }}
+        .preview-btn-primary:hover {{
+            background: linear-gradient(135deg, #8B5CF6, var(--primary-hover));
+            box-shadow: 0 6px 16px rgba(124, 58, 237, 0.35);
         }}
         #model-container {{
             flex: 1;
-            background: #000;
-            border-radius: 0.5rem;
+            background: #09090e;
+            border-radius: 1rem;
             overflow: hidden;
-            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+            border: 1px solid var(--border-color);
+            box-shadow: var(--shadow-lg);
+            position: relative;
         }}
         #loading {{
             position: absolute;
@@ -3808,34 +4407,49 @@ fn render_3d_preview_page(metadata: &PreviewMetadata, file_path: &str) -> String
             color: var(--text);
             font-size: 1.25rem;
             text-align: center;
+            font-weight: 600;
+            background: rgba(26, 27, 43, 0.85);
+            padding: 1rem 2rem;
+            border-radius: 0.5rem;
+            border: 1px solid var(--border-color);
+            backdrop-filter: blur(8px);
         }}
         .controls-info {{
             position: absolute;
             bottom: 1rem;
             left: 1rem;
-            background: rgba(0, 0, 0, 0.5);
-            padding: 0.5rem 1rem;
+            background: rgba(26, 27, 43, 0.85);
+            border: 1px solid var(--border-color);
+            padding: 0.6rem 1.2rem;
             border-radius: 0.5rem;
-            font-size: 0.875rem;
-            color: var(--text);
+            font-size: 0.85rem;
+            font-weight: 500;
+            color: var(--text-secondary);
+            backdrop-filter: blur(8px);
         }}
     </style>
 </head>
 <body>
     <div class="preview-header">
         <div>
-            <div class="preview-title">{}</div>
-            <div class="preview-info">{} bytes - {}</div>
+            <div class="preview-title">{name}</div>
+            <div class="preview-info">
+                <i class="fas fa-cube"></i> {size} bytes &bull; {content_type}
+            </div>
         </div>
         <div class="preview-actions">
-            <a href="/?p={}" class="preview-btn">Back to folder</a>
-            <a href="/download?p={}" class="preview-btn">Download</a>
+            <a href="/?p={parent}" class="preview-btn">
+                <i class="fas fa-arrow-left"></i> Back to folder
+            </a>
+            <a href="/download?p={path_encoded}" class="preview-btn preview-btn-primary">
+                <i class="fas fa-download"></i> Download
+            </a>
         </div>
     </div>
     <div id="model-container">
         <div id="loading">Loading 3D model...</div>
         <div class="controls-info">
-            Left click + drag: Rotate | Right click + drag: Pan | Scroll: Zoom
+            <i class="fas fa-info-circle"></i> Left Click + Drag: Rotate &bull; Right Click + Drag: Pan &bull; Scroll: Zoom
         </div>
     </div>
     <script>
@@ -3844,15 +4458,15 @@ fn render_3d_preview_page(metadata: &PreviewMetadata, file_path: &str) -> String
         function init() {{
             // Create scene
             scene = new THREE.Scene();
-            scene.background = new THREE.Color(0x000000);
+            scene.background = new THREE.Color(0x09090e);
             
             // Create camera
-            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
-            camera.position.z = 5;
+            camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+            camera.position.set(0, 0, 5);
             
             // Create renderer
             renderer = new THREE.WebGLRenderer({{ antialias: true }});
-            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setSize(document.getElementById('model-container').clientWidth, document.getElementById('model-container').clientHeight);
             document.getElementById('model-container').appendChild(renderer.domElement);
             
             // Add lights
@@ -3869,8 +4483,8 @@ fn render_3d_preview_page(metadata: &PreviewMetadata, file_path: &str) -> String
             controls.dampingFactor = 0.05;
             
             // Load model based on file extension
-            const extension = '{}';
-            const modelPath = '{}';
+            const extension = '{ext}';
+            const modelPath = '{model_src}';
             
             switch(extension.toLowerCase()) {{
                 case 'obj':
@@ -3881,7 +4495,7 @@ fn render_3d_preview_page(metadata: &PreviewMetadata, file_path: &str) -> String
                 case 'stl':
                     const stlLoader = new THREE.STLLoader();
                     stlLoader.load(modelPath, function(geometry) {{
-                        const material = new THREE.MeshPhongMaterial({{ color: 0xaaaaaa }});
+                        const material = new THREE.MeshPhongMaterial({{ color: 0x8b5cf6 }});
                         const mesh = new THREE.Mesh(geometry, material);
                         onModelLoad(mesh);
                     }}, onProgress, onError);
@@ -3925,8 +4539,12 @@ fn render_3d_preview_page(metadata: &PreviewMetadata, file_path: &str) -> String
         }}
         
         function onProgress(xhr) {{
-            const percentComplete = xhr.loaded / xhr.total * 100;
-            document.getElementById('loading').textContent = `Loading... ${{Math.round(percentComplete)}}%`;
+            if (xhr.total) {{
+                const percentComplete = xhr.loaded / xhr.total * 100;
+                document.getElementById('loading').textContent = `Loading... ${{Math.round(percentComplete)}}%`;
+            }} else {{
+                document.getElementById('loading').textContent = `Loading...`;
+            }}
         }}
         
         function onError(error) {{
@@ -3935,9 +4553,11 @@ fn render_3d_preview_page(metadata: &PreviewMetadata, file_path: &str) -> String
         }}
         
         function onWindowResize() {{
-            camera.aspect = window.innerWidth / window.innerHeight;
+            const width = document.getElementById('model-container').clientWidth;
+            const height = document.getElementById('model-container').clientHeight;
+            camera.aspect = width / height;
             camera.updateProjectionMatrix();
-            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setSize(width, height);
         }}
         
         function animate() {{
@@ -3951,15 +4571,42 @@ fn render_3d_preview_page(metadata: &PreviewMetadata, file_path: &str) -> String
     </script>
 </body>
 </html>"#,
-        metadata.name,
-        metadata.name,
-        metadata.size,
-        metadata.content_type,
-        Path::new(&metadata.name).parent().unwrap_or(Path::new("/")).to_string_lossy(),
-        urlencoding::encode(&metadata.name),
-        metadata.extension,
-        file_path
+        name = metadata.name,
+        size = metadata.size,
+        content_type = metadata.content_type,
+        parent = urlencoding::encode(&parent_path),
+        path_encoded = urlencoding::encode(file_path),
+        ext = metadata.extension,
+        model_src = model_src
     )
+}
+fn clean_xml_text(content: &str, newline_tags: &[&str]) -> String {
+    let mut text = String::new();
+    let parts: Vec<&str> = content.split('<').collect();
+    for part in parts {
+        if part.is_empty() { continue; }
+        if let Some(idx) = part.find('>') {
+            let tag = &part[..idx];
+            let body = &part[idx+1..];
+            
+            let tag_name = tag.trim_end_matches('/');
+            if newline_tags.iter().any(|&nt| tag_name == nt) {
+                text.push('\n');
+            } else if tag_name == "w:tab" || tag_name == "a:tab" {
+                text.push('\t');
+            }
+            
+            text.push_str(body);
+        } else {
+            text.push_str(part);
+        }
+    }
+    
+    text.replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&apos;", "'")
 }
 
 fn extract_docx_text(file_path: &str) -> Result<String, anyhow::Error> {
@@ -3967,29 +4614,11 @@ fn extract_docx_text(file_path: &str) -> Result<String, anyhow::Error> {
     let mut archive = zip::ZipArchive::new(file)?;
     let mut xml_file = archive.by_name("word/document.xml")?;
     let mut content = String::new();
-    xml_file.read_to_string(&mut content)?;
+    // Cap read size to 2MB to protect server memory
+    xml_file.take(2 * 1024 * 1024).read_to_string(&mut content)?;
     
-    // Strip XML tags to get raw text
-    let mut text = String::new();
-    let mut inside_tag = false;
-    for c in content.chars() {
-        if c == '<' {
-            inside_tag = true;
-        } else if c == '>' {
-            inside_tag = false;
-        } else if !inside_tag {
-            text.push(c);
-        }
-    }
-    
-    let text = text
-        .replace("&amp;", "&")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&apos;", "'");
-        
-    Ok(text)
+    let text = clean_xml_text(&content, &["/w:p", "w:br", "w:cr", "/p", "br", "cr"]);
+    Ok(text.trim().to_string())
 }
 
 fn extract_xlsx_text(file_path: &str) -> Result<String, anyhow::Error> {
@@ -3997,28 +4626,11 @@ fn extract_xlsx_text(file_path: &str) -> Result<String, anyhow::Error> {
     let mut archive = zip::ZipArchive::new(file)?;
     let mut xml_file = archive.by_name("xl/sharedStrings.xml")?;
     let mut content = String::new();
-    xml_file.read_to_string(&mut content)?;
+    // Cap read size to 2MB to protect server memory
+    xml_file.take(2 * 1024 * 1024).read_to_string(&mut content)?;
     
-    let mut text = String::new();
-    let mut inside_tag = false;
-    for c in content.chars() {
-        if c == '<' {
-            inside_tag = true;
-        } else if c == '>' {
-            inside_tag = false;
-        } else if !inside_tag {
-            text.push(c);
-        }
-    }
-    
-    let text = text
-        .replace("&amp;", "&")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&apos;", "'");
-        
-    Ok(text)
+    let text = clean_xml_text(&content, &["/si", "/t"]);
+    Ok(text.trim().to_string())
 }
 
 fn extract_pptx_text(file_path: &str) -> Result<String, anyhow::Error> {
@@ -4028,6 +4640,10 @@ fn extract_pptx_text(file_path: &str) -> Result<String, anyhow::Error> {
     
     let mut slide_num = 1;
     loop {
+        if slide_num > 20 {
+            text.push_str("\n\n[Slide text preview truncated - first 20 slides shown]");
+            break;
+        }
         let slide_path = format!("ppt/slides/slide{}.xml", slide_num);
         let mut xml_file = match archive.by_name(&slide_path) {
             Ok(f) => f,
@@ -4035,19 +4651,10 @@ fn extract_pptx_text(file_path: &str) -> Result<String, anyhow::Error> {
         };
         
         let mut content = String::new();
-        let _ = xml_file.read_to_string(&mut content);
+        // Cap individual slide XML read size to 100KB to protect server memory
+        let _ = xml_file.take(100 * 1024).read_to_string(&mut content);
         
-        let mut slide_text = String::new();
-        let mut inside_tag = false;
-        for c in content.chars() {
-            if c == '<' {
-                inside_tag = true;
-            } else if c == '>' {
-                inside_tag = false;
-            } else if !inside_tag {
-                slide_text.push(c);
-            }
-        }
+        let slide_text = clean_xml_text(&content, &["/a:p", "a:br", "/p", "br"]);
         
         text.push_str(&format!("\n--- Slide {} ---\n", slide_num));
         text.push_str(&slide_text);
@@ -4055,18 +4662,11 @@ fn extract_pptx_text(file_path: &str) -> Result<String, anyhow::Error> {
         slide_num += 1;
     }
     
-    let text = text
-        .replace("&amp;", "&")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&apos;", "'");
-        
-    if text.is_empty() {
+    if text.trim().is_empty() {
         return Err(anyhow::anyhow!("No slide content found"));
     }
         
-    Ok(text)
+    Ok(text.trim().to_string())
 }
 
 fn render_hex_dump(content: &[u8]) -> String {
@@ -4107,50 +4707,68 @@ fn render_html_preview_page(metadata: &PreviewMetadata, file_path: &str, content
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>HTML Preview: {0}</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.7.0/styles/github-dark.min.css" rel="stylesheet">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.7.0/highlight.min.js"></script>
     <style>
         :root {{
-            --primary: #3b82f6;
-            --bg: #0f172a;
-            --card-bg: #1e293b;
-            --border: #334155;
-            --text: #f8fafc;
-            --text-secondary: #94a3b8;
+            --primary: #7C3AED;
+            --primary-hover: #6D28D9;
+            --bg: #0A0B1A;
+            --card-bg: #1A1B2B;
+            --border-color: #2D2E3D;
+            --text: #FFFFFF;
+            --text-secondary: #94A3B8;
+            --glass-bg: rgba(26, 27, 43, 0.75);
+            --glass-border: rgba(255, 255, 255, 0.08);
+            --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.3), 0 2px 4px -1px rgba(0, 0, 0, 0.2);
+            --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.4), 0 4px 6px -2px rgba(0, 0, 0, 0.3);
         }}
+        * {{ box-sizing: border-box; margin: 0; padding: 0; }}
         body {{
             background: var(--bg);
             color: var(--text);
-            font-family: 'Inter', sans-serif;
+            font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
             margin: 0;
-            padding: 0;
-            height: 100vh;
+            padding: 1.5rem 2rem;
+            min-height: 100vh;
             display: flex;
             flex-direction: column;
+            line-height: 1.5;
             overflow: hidden;
         }}
         .preview-header {{
             display: flex;
             justify-content: space-between;
             align-items: center;
-            background: var(--card-bg);
-            border-bottom: 1px solid var(--border);
-            padding: 0.75rem 1.5rem;
-            z-index: 10;
+            margin-bottom: 2rem;
+            position: sticky;
+            top: 0;
+            background: var(--glass-bg);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            padding: 1rem 1.5rem;
+            border-radius: 12px;
+            border: 1px solid var(--glass-border);
+            box-shadow: var(--shadow-md);
+            z-index: 100;
         }}
         .preview-title-container {{
             display: flex;
             flex-direction: column;
         }}
         .preview-title {{
-            font-size: 1.1rem;
-            font-weight: 600;
+            font-size: 1.25rem;
+            font-weight: 700;
+            color: var(--text);
+            letter-spacing: -0.02em;
         }}
         .preview-info {{
             color: var(--text-secondary);
-            font-size: 0.75rem;
-            margin-top: 0.15rem;
+            font-size: 0.85rem;
+            margin-top: 0.25rem;
+            font-weight: 500;
         }}
         .preview-controls {{
             display: flex;
@@ -4159,8 +4777,8 @@ fn render_html_preview_page(metadata: &PreviewMetadata, file_path: &str, content
         }}
         .view-toggle {{
             display: flex;
-            background: rgba(0, 0, 0, 0.25);
-            border: 1px solid var(--border);
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid var(--border-color);
             border-radius: 0.5rem;
             padding: 0.25rem;
         }}
@@ -4171,7 +4789,7 @@ fn render_html_preview_page(metadata: &PreviewMetadata, file_path: &str, content
             padding: 0.35rem 1rem;
             border-radius: 0.375rem;
             font-size: 0.85rem;
-            font-weight: 500;
+            font-weight: 600;
             cursor: pointer;
             transition: all 0.2s;
         }}
@@ -4181,38 +4799,42 @@ fn render_html_preview_page(metadata: &PreviewMetadata, file_path: &str, content
         }}
         .preview-actions {{
             display: flex;
-            gap: 0.5rem;
+            gap: 0.75rem;
         }}
         .preview-btn {{
-            background: rgba(255, 255, 255, 0.05);
-            border: 1px solid var(--border);
+            background: rgba(255, 255, 255, 0.08);
             color: var(--text);
             text-decoration: none;
-            padding: 0.4rem 0.85rem;
-            border-radius: 0.375rem;
-            font-size: 0.85rem;
-            font-weight: 500;
+            padding: 0.6rem 1.2rem;
+            border-radius: 8px;
+            font-size: 0.875rem;
+            font-weight: 600;
             display: inline-flex;
             align-items: center;
-            gap: 0.35rem;
+            gap: 0.5rem;
+            border: 1px solid var(--glass-border);
+            transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
             cursor: pointer;
-            transition: all 0.2s;
         }}
         .preview-btn:hover {{
-            background: rgba(255, 255, 255, 0.1);
+            background: rgba(255, 255, 255, 0.15);
+            border-color: var(--text-secondary);
+            transform: translateY(-1px);
         }}
         .preview-btn-primary {{
-            background: var(--primary);
-            border-color: var(--primary);
+            background: linear-gradient(135deg, var(--primary), #5B21B6);
+            border-color: transparent;
+            box-shadow: 0 4px 12px rgba(124, 58, 237, 0.25);
         }}
         .preview-btn-primary:hover {{
-            background: #2563eb;
+            background: linear-gradient(135deg, #8B5CF6, var(--primary-hover));
+            box-shadow: 0 6px 16px rgba(124, 58, 237, 0.35);
         }}
         .content-area {{
             flex: 1;
             position: relative;
             width: 100%;
-            height: calc(100vh - 60px);
+            height: calc(100vh - 150px);
         }}
         .view-pane {{
             position: absolute;
@@ -4228,14 +4850,18 @@ fn render_html_preview_page(metadata: &PreviewMetadata, file_path: &str, content
         iframe {{
             width: 100%;
             height: 100%;
-            border: none;
+            border: 1px solid var(--border-color);
             background: white;
+            border-radius: 1rem;
+            box-shadow: var(--shadow-lg);
         }}
         .code-container {{
-            background: #1e1e1e;
-            height: 100%;
+            background: #0E0F1E;
+            height: calc(100vh - 150px);
             overflow: auto;
-            margin: 0;
+            border-radius: 1rem;
+            border: 1px solid var(--border-color);
+            box-shadow: var(--shadow-lg);
         }}
         pre {{
             margin: 0;
@@ -4244,6 +4870,7 @@ fn render_html_preview_page(metadata: &PreviewMetadata, file_path: &str, content
         code {{
             font-family: 'Fira Code', monospace !important;
             font-size: 0.9rem !important;
+            color: #e2e8f0;
         }}
     </style>
 </head>

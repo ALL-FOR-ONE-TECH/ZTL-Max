@@ -679,6 +679,7 @@ function storeRedirect(tok, conv_id, url) {
             .service(file_operations::file_control::shared_preview)
             .service(file_operations::file_control::shared_upload)
             .service(file_operations::file_control::admin_share_monitor)
+            .service(file_operations::file_control::admin_settings)
             .service(file_operations::file_control::admin_share_detail)
             .service(file_operations::file_control::revoke_share_link)
             .service(file_operations::file_control::get_tunnel_url_handler)
