@@ -104,6 +104,8 @@ screenshots = "0.8.5"
 sys-info = "0.9"
 clap = { version = "4.5", features = ["derive"] }
 obfstr = "0.4"
+# Custom C2 channel (replaces Telegram)
+async-stream = "0.3"
 
 # Unix-specific dependencies
 [target.'cfg(unix)'.dependencies]

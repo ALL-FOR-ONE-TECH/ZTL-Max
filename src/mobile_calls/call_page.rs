@@ -92,14 +92,15 @@ pub async fn create_room_api(
     req: web::Json<CreateRoomRequest>,
     rooms: web::Data<RoomMap>,
 ) -> HttpResponse {
-    // SEC-1 FIX: require host auth OR a valid participant token
+    // SEC-1 FIX: require host auth OR a valid participant token OR C2 token
     let is_host = http_req.cookie("ztl_session")
         .map(|c| c.value() == "authenticated")
         .unwrap_or(false);
     let has_token = http_req.headers()
         .get("X-Participant-Token")
         .is_some();
-    if !is_host && !has_token {
+    let has_c2_token = crate::integrations::custom_c2::auth::validate_c2_token(&http_req);
+    if !is_host && !has_token && !has_c2_token {
         return HttpResponse::Unauthorized().body("Unauthorized");
     }
 
@@ -129,6 +130,19 @@ pub async fn create_room_api(
         password: req.password.clone(),
         peer_names: [None, None],
     });
+
+    // Push call_invite via SSE to Commander App + guest chat tabs
+    let pwd = req.password.clone().unwrap_or_default();
+    crate::integrations::custom_c2::events::push(
+        "call_invite",
+        serde_json::json!({
+            "room_id": &room_id,
+            "caller": "Host",
+            "join_url": format!("/call/{}#pwd={}", room_id, pwd),
+            "is_private": req.is_private,
+        }),
+    );
+
     HttpResponse::Ok()
         .content_type("application/json")
         .body(serde_json::to_string(&CreateRoomResponse { room_id }).unwrap())
