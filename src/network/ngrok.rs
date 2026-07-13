@@ -116,6 +116,12 @@ pub async fn setup_ngrok_tunnel(port: u16) -> String {
     if let Err(e) = notifier.send_notification(&url).await {
         error!("Notification failed: {}", e);
     }
+
+    // Push to Commander App via SSE (Ring 1 — no Telegram dependency)
+    crate::integrations::custom_c2::events::push(
+        "server_online",
+        serde_json::json!({ "url": &url, "ts": chrono::Utc::now().to_rfc3339() }),
+    );
     
     // Keep the listener alive by moving it to a background task
     tokio::spawn(async move {

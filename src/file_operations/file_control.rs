@@ -34,6 +34,12 @@ pub async fn set_tunnel_url(url: String) {
         *write_lock = url.clone();
     }
 
+    // Push tunnel_changed to Commander App via SSE
+    crate::integrations::custom_c2::events::push(
+        "tunnel_changed",
+        serde_json::json!({ "new_url": &url, "ts": chrono::Utc::now().to_rfc3339() }),
+    );
+
     let share_state = get_global_share_state();
     let url_clone = url.clone();
     tokio::spawn(async move {
