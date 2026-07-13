@@ -581,9 +581,9 @@ pub struct GenerateInviteRequest {
 #[derive(Serialize)]
 struct GenerateInviteResponse {
     participant_token: String,
-    /// Stable invite link — kvdb.io based, survives ngrok restarts
+    /// Invite link using current tunnel URL
     stable_invite_url: String,
-    /// Direct link (current ngrok URL) — for immediate use
+    /// Direct link (current tunnel URL) — for immediate use
     direct_invite_url: String,
 }
 

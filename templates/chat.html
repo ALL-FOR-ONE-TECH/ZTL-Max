@@ -1299,25 +1299,8 @@
                 shareToken = window.location.pathname.split('/')[2];
             }
 
-            if (!shareToken) return;
-
-            try {
-                const hashed = await sha256(shareToken);
-                const kvUrl = `https://kvdb.io/ztlsync_9a8f2c/${hashed}`;
-
-                const res = await fetch(kvUrl);
-                if (res.ok) {
-                    const newTunnelUrl = (await res.text()).trim();
-                    if (newTunnelUrl && !newTunnelUrl.includes(window.location.host)) {
-                        const newOrigin = newTunnelUrl.replace(/\/$/, '');
-                        const newLocation = newOrigin + window.location.pathname + window.location.search;
-                        console.log("Ngrok tunnel change detected! Redirecting to: ", newLocation);
-                        window.location.replace(newLocation);
-                    }
-                }
-            } catch (e) {
-                console.warn("Failed to lookup resilient tunnel URL: ", e);
-            }
+            // Note: KVDB sync feature has been removed
+            // All invites now use direct tunnel URLs
         }
 
         // --- Core UI & Page Initialization ---
@@ -1618,30 +1601,9 @@
                         token = parts[1].split('?')[0].split('/')[0];
                     }
 
-                    showToast("Querying registry...");
-                    try {
-                        const hashed = await sha256(token);
-                        const kvUrl = `https://kvdb.io/ztlsync_9a8f2c/${hashed}`;
-                        const res = await fetch(kvUrl);
-                        if (res.ok) {
-                            const newTunnelUrl = (await res.text()).trim();
-                            if (newTunnelUrl) {
-                                const newOrigin = newTunnelUrl.replace(/\/$/, '');
-                                const newLocation = `${newOrigin}/s/${token}`;
-                                showToast("Tunnel found! Redirecting...");
-                                setTimeout(() => {
-                                    window.location.href = newLocation;
-                                }, 1000);
-                            } else {
-                                showToast("No active tunnel found for this token", true);
-                            }
-                        } else {
-                            showToast("Token not found or registry unreachable", true);
-                        }
-                    } catch (err) {
-                        console.error(err);
-                        showToast("Error resolving tunnel: " + err.message, true);
-                    }
+                    // Note: KVDB registry feature has been removed
+                    // Tokens now work directly with current tunnel URLs
+                    showToast("KVDB registry has been disabled. Please use direct URLs.", true);
                 });
             }
         }

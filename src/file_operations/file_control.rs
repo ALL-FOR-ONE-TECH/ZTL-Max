@@ -66,21 +66,11 @@ fn sha256(input: &str) -> String {
     format!("{:x}", hasher.finalize())
 }
 
-pub async fn publish_share_tunnel(_token: &str, _tunnel_url: &str) {
-    // Disabled: kvdb.io not used
-}
-
-/// Publish a chat invite redirect to kvdb.io (Disabled)
-pub async fn publish_invite_redirect(_token: &str, _redirect_url: &str) {
-    // Disabled: kvdb.io not used
-}
-
-
 pub async fn sync_all_active_shares(share_state: &ShareState, tunnel_url: &str) {
+    // Note: KVDB sync feature removed
+    // Shares now work only with current tunnel URLs
     let tokens = share_state.get_all_active_tokens().await;
-    for token in tokens {
-        publish_share_tunnel(&token, tunnel_url).await;
-    }
+    log::debug!("Active share tokens: {} (KVDB sync disabled)", tokens.len());
 }
 
 
@@ -188,13 +178,8 @@ impl ShareState {
 
         self.links.write().await.insert(token.clone(), link);
         
-        let t_url = get_tunnel_url().await;
-        if !t_url.is_empty() {
-            let token_clone = token.clone();
-            tokio::spawn(async move {
-                publish_share_tunnel(&token_clone, &t_url).await;
-            });
-        }
+        // Note: KVDB sync feature removed - no longer publishing to external registry
+        let _t_url = get_tunnel_url().await;
         
         token
     }
