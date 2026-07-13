@@ -1,5 +1,16 @@
-# Cross-Compilation Configuration for ZTL
-# This file configures the linkers for cross-compiling to different targets
+# Cargo configuration for ZTL-Max
+# This file is checked into version control
+
+[http]
+# Disable SSL certificate revocation check
+# Fixes: CRYPT_E_NO_REVOCATION_CHECK error on Windows
+check-revoke = false
+
+[build]
+# Number of parallel jobs (defaults to CPU count)
+# jobs = 8
+
+# ── Cross-Compilation Configuration ──────────────────────────────────────────
 
 # Windows (x86_64) via MinGW
 [target.x86_64-pc-windows-gnu]
@@ -16,7 +27,11 @@ rustflags = [
     "-C", "link-arg=-Wl,-Bdynamic",
 ]
 
-# Windows (i686) via MinGW  
+# Windows (x86_64) via MSVC
+[target.x86_64-pc-windows-msvc]
+rustflags = []
+
+# Windows (i686) via MinGW
 [target.i686-pc-windows-gnu]
 linker = "i686-w64-mingw32-gcc"
 
@@ -36,17 +51,21 @@ linker = "i686-linux-gnu-gcc"
 [target.x86_64-unknown-linux-musl]
 # Typically needs musl-gcc or musl-cross
 
-# Build optimizations for release
-[profile.release]
-opt-level = 3
-lto = "fat"
-codegen-units = 1
-panic = 'abort'
-strip = "symbols"
-debug = false
+# ── Build Optimizations ──────────────────────────────────────────────────────
+# Note: Release profile is already defined in Cargo.toml
+# These settings would override Cargo.toml if uncommented
 
-# ── Workspace anchor ──────────────────────────────────────────────────────────
-# This file's presence stops cargo from walking up to C:\Users\karth\Cargo.toml.
+# [profile.release]
+# opt-level = 3
+# lto = "fat"
+# codegen-units = 1
+# panic = 'abort'
+# strip = "symbols"
+# debug = false
+
+# ── Workspace Anchor ─────────────────────────────────────────────────────────
+# This file's presence stops cargo from walking up to parent directories.
 # The [workspace] in ../Cargo.toml also anchors the workspace here.
+
 [net]
 offline = false
