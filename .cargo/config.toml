@@ -44,3 +44,9 @@ codegen-units = 1
 panic = 'abort'
 strip = "symbols"
 debug = false
+
+# ── Workspace anchor ──────────────────────────────────────────────────────────
+# This file's presence stops cargo from walking up to C:\Users\karth\Cargo.toml.
+# The [workspace] in ../Cargo.toml also anchors the workspace here.
+[net]
+offline = false

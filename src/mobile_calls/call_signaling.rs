@@ -38,7 +38,7 @@ pub async fn ws_call_handler(
     let rooms = rooms.get_ref().clone();
 
     actix_web::rt::spawn(async move {
-        let (tx, rx) = mpsc::channel::<String>(8);
+        let (tx, rx) = mpsc::channel::<String>(64); // 64-message buffer — was 8, caused backpressure drops
         let mut my_slot: Option<usize> = None;
         let mut authenticated = false;
 
@@ -170,12 +170,18 @@ pub async fn ws_call_handler(
                 msg = stream.next() => {
                     match msg {
                         Some(Ok(Message::Text(text))) => {
-                            let mut map = rooms.write().await;
-                            if let Some(room) = map.get_mut(&room_id) {
+                            // Use read lock for relay — no need to mutate, just read sender
+                            let map = rooms.read().await;
+                            if let Some(room) = map.get(&room_id) {
                                 let other = (my_slot + 1) % 2;
                                 if let Some(ref other_tx) = room.peers[other] {
                                     let _ = other_tx.send(text.to_string()).await;
                                 }
+                            }
+                            drop(map);
+                            // Update last_activity separately with write lock only when needed
+                            let mut map = rooms.write().await;
+                            if let Some(room) = map.get_mut(&room_id) {
                                 room.last_activity = Instant::now();
                             }
                         }

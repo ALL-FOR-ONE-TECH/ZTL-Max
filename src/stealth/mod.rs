@@ -61,6 +61,7 @@ pub mod ppid_spoofer;
 // 
 pub mod process_injector;
 pub mod pool_party;
+pub mod header_stomper;
 
 // 
 // RE-EXPORTS FOR CONVENIENCE
@@ -78,6 +79,7 @@ pub use self_deletion::{delete_self, DeletionMethod, DeletionResult};
 // Process Injection
 pub use process_injector::{ProcessInjector, InjectionMethod, InjectionResult};
 pub use pool_party::{PoolPartyInjector, PoolPartyVariant, PoolPartyResult};
+pub use header_stomper::{stomp_self, stomp_module, is_stomped, StompResult};
 
 // Indirect Syscalls
 pub use indirect_syscall::{IndirectSyscallManager, SyscallInfo};

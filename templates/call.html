@@ -986,7 +986,14 @@ function createPeerConnection() {
         });
     }
 
-    pc = new RTCPeerConnection({ iceServers });
+    pc = new RTCPeerConnection({
+        iceServers,
+        // Prefer UDP (lower latency), allow TCP as fallback
+        iceTransportPolicy: 'all',
+        // Bundle all media on one transport — less RTT
+        bundlePolicy: 'max-bundle',
+        rtcpMuxPolicy: 'require',
+    });
 
     pc.ontrack = (e) => {
         console.log("OnTrack fired for kind:", e.track.kind);
@@ -1022,13 +1029,53 @@ function createPeerConnection() {
             pc.addTrack(t, localStream);
         });
     }
+
+    // ── Opus codec priority ────────────────────────────────────────────────
+    // Force Opus with NACK+RED (packet loss recovery) for audio.
+    // This runs after addTrack so transceivers are available.
+    if (typeof RTCRtpSender.getCapabilities === 'function') {
+        pc.getTransceivers().forEach(transceiver => {
+            if (transceiver.sender.track && transceiver.sender.track.kind === 'audio') {
+                const caps = RTCRtpSender.getCapabilities('audio');
+                if (caps) {
+                    // Put Opus first, deprioritise PCMU/PCMA (G.711)
+                    const preferred = caps.codecs.filter(c =>
+                        c.mimeType.toLowerCase() === 'audio/opus'
+                    );
+                    const rest = caps.codecs.filter(c =>
+                        c.mimeType.toLowerCase() !== 'audio/opus'
+                    );
+                    try { transceiver.setCodecPreferences([...preferred, ...rest]); } catch(e) {}
+                }
+            }
+        });
+    }
 }
 
+// ── ICE candidate buffer ─────────────────────────────────────────────────────
+// Candidates arriving before setRemoteDescription() must be queued.
+let iceCandidateBuffer = [];
+let remoteDescSet = false;
+
+async function drainIceCandidates() {
+    for (const cand of iceCandidateBuffer) {
+        try { await pc.addIceCandidate(new RTCIceCandidate(cand)); } catch(e) {}
+    }
+    iceCandidateBuffer = [];
+}
+
+// ── WS reconnect state ───────────────────────────────────────────────────────
+let wsReconnectTimer = null;
+let wsGiveUp = false;
+let wsReconnectDelay = 2000;
+const WS_MAX_DELAY = 30000;
+
 function connectSignaling() {
+    if (wsGiveUp) return;
     ws = new WebSocket(WS_URL);
 
     ws.onopen = () => {
-        // Authenticate immediately upon connection
+        wsReconnectDelay = 2000; // reset backoff on success
         ws.send(JSON.stringify({
             type: 'join',
             name: myName,
@@ -1039,87 +1086,80 @@ function connectSignaling() {
     ws.onmessage = async (e) => {
         const msg = JSON.parse(e.data);
         switch (msg.type) {
-            case 'joined':
+            case 'joined': {
                 const mySlot = msg.slot;
                 const peers = msg.peerNames;
                 const otherSlot = (mySlot + 1) % 2;
-                
+
                 document.getElementById('localAudioName').textContent = myName;
-                
+
                 if (peers[otherSlot]) {
-                    // Other peer is already in the call
                     document.getElementById('waitingOverlay').classList.add('hidden');
                     updateStatus('good', 'Connected');
                     startTimer();
-                    
+
                     const remoteLabel = document.getElementById('remotePeerName');
                     remoteLabel.textContent = peers[otherSlot];
                     remoteLabel.style.display = "block";
-                    
+
                     document.getElementById('remoteAudioName').textContent = peers[otherSlot];
                     document.getElementById('remoteAudioStatus').textContent = "Connected";
-                    
+
                     if (!pc) {
                         createPeerConnection();
-                        // Slot 0 starts offer generation
-                        if (mySlot === 0) {
-                            createOffer();
-                        }
+                        if (mySlot === 0) createOffer();
                     }
                 }
-                
-                // Broadcast our initial camera/mic states
+
                 if (ws && ws.readyState === WebSocket.OPEN) {
                     ws.send(JSON.stringify({ type: 'camera-state', enabled: videoEnabled }));
                     ws.send(JSON.stringify({ type: 'mic-state', enabled: audioEnabled }));
                 }
                 updateCallingLayout();
                 break;
-            case 'peer-joined':
-                // Remote peer joined
+            }
+            case 'peer-joined': {
                 document.getElementById('waitingOverlay').classList.add('hidden');
                 updateStatus('good', 'Connected');
                 startTimer();
-                
+
                 const remoteLabel = document.getElementById('remotePeerName');
                 remoteLabel.textContent = msg.name;
                 remoteLabel.style.display = "block";
-                
+
                 document.getElementById('remoteAudioName').textContent = msg.name;
                 document.getElementById('remoteAudioStatus').textContent = "Connected";
-                
+
                 if (!pc) createPeerConnection();
                 createOffer();
-                
-                // Send our camera/mic states to the new peer
+
                 if (ws && ws.readyState === WebSocket.OPEN) {
                     ws.send(JSON.stringify({ type: 'camera-state', enabled: videoEnabled }));
                     ws.send(JSON.stringify({ type: 'mic-state', enabled: audioEnabled }));
                 }
                 updateCallingLayout();
                 break;
+            }
             case 'peer-left':
                 updateStatus('poor', 'Peer left');
                 stopTimer();
                 document.getElementById('waitingOverlay').classList.remove('hidden');
                 document.getElementById('waitingTitle').textContent = 'Other person left';
                 document.getElementById('remotePeerName').style.display = "none";
-                
                 document.getElementById('remoteAudioName').textContent = "Waiting for peer...";
                 document.getElementById('remoteAudioStatus').textContent = "Disconnected";
                 remoteCamOn = false;
-                
-                if (pc) {
-                    pc.close();
-                    pc = null;
-                }
+                // Reset ICE state
+                remoteDescSet = false;
+                iceCandidateBuffer = [];
+                if (pc) { pc.close(); pc = null; }
                 updateCallingLayout();
                 break;
             case 'camera-state':
                 remoteCamOn = msg.enabled;
                 updateCallingLayout();
                 break;
-            case 'mic-state':
+            case 'mic-state': {
                 remoteMicMuted = !msg.enabled;
                 const badge = document.getElementById('remoteMicStatus');
                 if (badge) {
@@ -1127,6 +1167,7 @@ function connectSignaling() {
                     badge.querySelector('i').className = remoteMicMuted ? 'fas fa-microphone-slash' : 'fas fa-microphone';
                 }
                 break;
+            }
             case 'error':
                 alert(msg.message);
                 window.location.href = '/';
@@ -1135,7 +1176,17 @@ function connectSignaling() {
                 if (!pc) createPeerConnection();
                 try {
                     await pc.setRemoteDescription(new RTCSessionDescription(msg));
+                    remoteDescSet = true;
+                    await drainIceCandidates();
                     const answer = await pc.createAnswer();
+                    // ── Audio encoding quality ─────────────────────────────
+                    // Inject Opus params into SDP: stereo=0 (mono saves BW),
+                    // useinbandfec=1 (recover from 10% packet loss)
+                    answer.sdp = answer.sdp
+                        .replace(/(a=fmtp:\d+ )(.*opus.*)/gi, (_, pre, params) => {
+                            const base = params.replace(/useinbandfec=\d/g, '').replace(/stereo=\d/g, '').replace(/minptime=\d+/g, '').replace(/;;+/g, ';').replace(/;$/, '');
+                            return `${pre}${base};useinbandfec=1;stereo=0;minptime=10;maxaveragebitrate=32000`;
+                        });
                     await pc.setLocalDescription(answer);
                     ws.send(JSON.stringify({ type: 'answer', sdp: answer.sdp }));
                 } catch(err) {
@@ -1146,6 +1197,8 @@ function connectSignaling() {
                 if (pc) {
                     try {
                         await pc.setRemoteDescription(new RTCSessionDescription(msg));
+                        remoteDescSet = true;
+                        await drainIceCandidates();
                     } catch(err) {
                         console.error("Failed to handle answer:", err);
                     }
@@ -1153,10 +1206,12 @@ function connectSignaling() {
                 break;
             case 'ice-candidate':
                 if (pc && msg.candidate) {
-                    try {
-                        await pc.addIceCandidate(new RTCIceCandidate(msg));
-                    } catch(err) {
-                        console.error("Failed to add ICE candidate:", err);
+                    const cand = { candidate: msg.candidate, sdpMid: msg.sdpMid, sdpMLineIndex: msg.sdpMLineIndex };
+                    if (remoteDescSet) {
+                        try { await pc.addIceCandidate(new RTCIceCandidate(cand)); } catch(e) {}
+                    } else {
+                        // Buffer until remote description is set
+                        iceCandidateBuffer.push(cand);
                     }
                 }
                 break;
@@ -1166,15 +1221,42 @@ function connectSignaling() {
         }
     };
 
-    ws.onclose = () => {
-        updateStatus('poor', 'Disconnected');
+    ws.onclose = (e) => {
+        updateStatus('poor', 'Reconnecting...');
+        if (!wsGiveUp && e.code !== 1000) {
+            // Exponential backoff reconnect
+            wsReconnectTimer = setTimeout(() => {
+                wsReconnectDelay = Math.min(wsReconnectDelay * 2, WS_MAX_DELAY);
+                connectSignaling();
+            }, wsReconnectDelay);
+        } else {
+            updateStatus('poor', 'Disconnected');
+        }
+    };
+
+    ws.onerror = (err) => {
+        console.warn('[WS] error', err);
     };
 }
 
 async function createOffer() {
     if (!pc) return;
+    remoteDescSet = false;
+    iceCandidateBuffer = [];
     try {
-        const offer = await pc.createOffer();
+        const offer = await pc.createOffer({
+            offerToReceiveAudio: true,
+            offerToReceiveVideo: true,
+        });
+        // ── Inject Opus quality params ─────────────────────────────────────
+        // useinbandfec=1 → survive 5-10% packet loss cleanly
+        // minptime=10 → low latency (Chrome default is 20ms)
+        // maxaveragebitrate=32000 → 32 kbps is clear speech, wastes no BW
+        offer.sdp = offer.sdp
+            .replace(/(a=fmtp:\d+ )(.*opus.*)/gi, (_, pre, params) => {
+                const base = params.replace(/useinbandfec=\d/g, '').replace(/stereo=\d/g, '').replace(/minptime=\d+/g, '').replace(/;;+/g, ';').replace(/;$/, '');
+                return `${pre}${base};useinbandfec=1;stereo=0;minptime=10;maxaveragebitrate=32000`;
+            });
         await pc.setLocalDescription(offer);
         ws.send(JSON.stringify({ type: 'offer', sdp: offer.sdp }));
     } catch(err) {
@@ -1183,29 +1265,50 @@ async function createOffer() {
 }
 
 function startBandwidthMonitor() {
+    // Track previous byte counts for delta calculation
+    let prevAudioBytes = 0, prevVideoBytes = 0, prevTs = Date.now();
+
     setInterval(async () => {
         if (!pc) return;
         try {
             const stats = await pc.getStats();
-            let bitrate = 0;
+            let audioBits = 0, videoBits = 0;
+            const now = Date.now();
+            const dt = (now - prevTs) / 1000; // seconds
+            prevTs = now;
+
             stats.forEach(report => {
-                if (report.type === 'inbound-rtp' && report.kind === 'video') {
-                    bitrate = report.bitrate || 0;
+                if (report.type === 'inbound-rtp') {
+                    const bytes = (report.bytesReceived || 0);
+                    if (report.kind === 'audio') {
+                        audioBits = ((bytes - prevAudioBytes) * 8) / dt;
+                        prevAudioBytes = bytes;
+                    } else if (report.kind === 'video') {
+                        videoBits = ((bytes - prevVideoBytes) * 8) / dt;
+                        prevVideoBytes = bytes;
+                    }
                 }
             });
-            const bwEl = document.getElementById('bandwidthInfo');
-            bwEl.textContent = `${Math.round(bitrate)} kbps`;
 
-            if (bitrate > 500) {
-                updateStatus('good', 'Good');
-            } else if (bitrate > 200) {
-                updateStatus('fair', 'Fair');
-            } else if (bitrate > 80) {
-                updateStatus('fair', 'Low');
-            } else if (bitrate > 0) {
-                updateStatus('poor', 'Very Low');
-                if (!audioOnly) toggleAudioOnly();
+            const totalKbps = Math.round((audioBits + videoBits) / 1000);
+            const audioKbps = Math.round(audioBits / 1000);
+            const bwEl = document.getElementById('bandwidthInfo');
+
+            if (audioOnly) {
+                bwEl.textContent = `Audio: ${audioKbps} kbps`;
+            } else {
+                bwEl.textContent = `${totalKbps} kbps`;
             }
+
+            // Signal quality based on audio bitrate (always present in calls)
+            if (audioKbps > 12) {
+                updateStatus('good', 'Good');
+            } else if (audioKbps > 5) {
+                updateStatus('fair', 'Fair');
+            } else if (audioKbps > 0) {
+                updateStatus('poor', 'Poor');
+            }
+            // Don't auto-switch to audio-only just on bitrate — user controls that
         } catch(e) {}
     }, 3000);
 }
@@ -1442,8 +1545,10 @@ window.copyLink = function() {
 }
 
 function endCall() {
+    wsGiveUp = true; // stop reconnect loop
+    if (wsReconnectTimer) clearTimeout(wsReconnectTimer);
     stopTimer();
-    if (ws) ws.close();
+    if (ws) ws.close(1000, 'user ended call');
     if (pc) pc.close();
     if (localStream) localStream.getTracks().forEach(t => t.stop());
     window.location.href = '/';

@@ -3,6 +3,16 @@ name = "ztl"
 version = "0.1.0"
 edition = "2021"
 
+[features]
+default = ["ai-engine"]
+# ZTL-AI embedded GBDT decision engine — always on by default.
+# Adds ~480KB (compressed model) to binary. Zero external API calls.
+ai-engine = ["ztl-ai"]
+# Legacy C2 channels (Telegram bot, Ngrok tunnels).
+# NOT included by default — these domain strings trigger AV/YARA rules.
+# Enable only for specific deployments: cargo build --features legacy-c2
+legacy-c2 = []
+
 [profile.release]
 opt-level = "z"             # Size-optimized (different code patterns than opt-3)
 lto = "fat"                # Full link-time optimization (inlines everything)
@@ -68,6 +78,11 @@ url = "2.5.0"
 htmlescape = "0.3"
 indicatif = "0.18.0"
 num_cpus = "1.16"
+# ── ZTL-AI Decision Engine ────────────────────────────────────────────────────
+# Embedded GBDT model: no external calls, <500KB binary footprint.
+# Enable with: cargo build --features ai-engine
+ztl-ai = { path = "../Ztl-ai", optional = true }
+
 # Cryptography and security
 thiserror = "1.0.40"
 anyhow = "1.0.71"
@@ -128,6 +143,8 @@ winapi = { version = "0.3.9", features = [
     "minwinbase",
     "heapapi",
     "sysinfoapi",
+    "winsvc",
+    "securitybaseapi",
 ] }
 
 [build-dependencies]

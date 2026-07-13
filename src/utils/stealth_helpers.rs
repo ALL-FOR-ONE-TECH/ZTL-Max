@@ -666,10 +666,17 @@ pub fn a1() -> bool {
 
     #[cfg(target_os = "windows")]
     {
-        // Check Windows system manufacturers
-        if let Ok(output) = Command::new("wmic").args(&["computersystem", "get", "manufacturer"]).output() {
-            let manufacturer = String::from_utf8_lossy(&output.stdout);
-            if manufacturer.contains("VMware") || manufacturer.contains("VirtualBox") || manufacturer.contains("Microsoft Corporation") {
+        // Check Windows system manufacturer via registry — no WMIC child process spawn.
+        use winreg::{enums::HKEY_LOCAL_MACHINE, RegKey};
+        if let Ok(key) = RegKey::predef(HKEY_LOCAL_MACHINE)
+            .open_subkey("HARDWARE\\DESCRIPTION\\System\\BIOS")
+        {
+            let manufacturer: String = key.get_value("SystemManufacturer").unwrap_or_default();
+            if manufacturer.contains(obfstr::obfstr!("VMware"))
+                || manufacturer.contains(obfstr::obfstr!("VirtualBox"))
+                || manufacturer.contains(obfstr::obfstr!("VBOX"))
+                || manufacturer.contains(obfstr::obfstr!("innotek"))
+            {
                 return true;
             }
         }

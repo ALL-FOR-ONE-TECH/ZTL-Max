@@ -1,0 +1,543 @@
+﻿cargo : warning: unused variable: `edr_vendor`
+At line:1 char:1
++ cargo build --bin ztl --manifest-path "x:\Gowtham-rust\ZTL-Max\Cargo. ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (warning: unused variable: `edr_vendor`:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+   --> X:\Gowtham-rust\Ztl-ai\src\ai\decisions.rs:248:44
+    |
+248 |     pub fn from_context(sandbox_prob: f32, edr_vendor: u8, edr_memory_scan: u8) -> Self {
+    |                                            ^^^^^^^^^^ help: if this is intentional, prefix it with an 
+underscore: `_edr_vendor`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `linux_kernel_version` is never used
+   --> X:\Gowtham-rust\Ztl-ai\src\features\os_probe.rs:202:4
+    |
+202 | fn linux_kernel_version() -> (u8, u8) { (0, 0) }
+    |    ^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `macos_version` is never used
+   --> X:\Gowtham-rust\Ztl-ai\src\features\os_probe.rs:221:4
+    |
+221 | fn macos_version() -> (u8, u8) { (0, 0) }
+    |    ^^^^^^^^^^^^^
+
+warning: field `n_features` is never read
+  --> X:\Gowtham-rust\Ztl-ai\src\ai\inference.rs:76:5
+   |
+75 | pub struct GBDTModel {
+   |            --------- field in this struct
+76 |     n_features:          u16,
+   |     ^^^^^^^^^^
+
+warning: field `store_key` is never read
+  --> X:\Gowtham-rust\Ztl-ai\src\controller.rs:19:5
+   |
+15 | pub struct AIController {
+   |            ------------ field in this struct
+...
+19 |     store_key:   [u8; 32],
+   |     ^^^^^^^^^
+
+warning: `ztl-ai` (lib) generated 5 warnings (run `cargo fix --lib -p ztl-ai` to apply 1 suggestion)
+   Compiling ztl v0.1.0 (X:\Gowtham-rust\ZTL-Max)
+warning: unused import: `std::ptr::null_mut`
+  --> src\stealth\amsi_bypass.rs:27:5
+   |
+27 | use std::ptr::null_mut;
+   |     ^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `info`
+  --> src\stealth\sandbox_check.rs:22:11
+   |
+22 | use log::{info, warn, debug};
+   |           ^^^^
+
+warning: unused import: `std::ptr::null_mut`
+  --> src\stealth\syscalls.rs:28:5
+   |
+28 | use std::ptr::null_mut;
+   |     ^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `winapi::shared::ntdef::NTSTATUS`
+  --> src\stealth\syscalls.rs:32:9
+   |
+32 | pub use winapi::shared::ntdef::NTSTATUS;
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `winapi::shared::ntstatus::STATUS_SUCCESS`
+  --> src\stealth\syscalls.rs:33:9
+   |
+33 | pub use winapi::shared::ntstatus::STATUS_SUCCESS;
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `shared::minwindef::DWORD`
+  --> src\stealth\indirect_syscall.rs:32:5
+   |
+32 |     shared::minwindef::DWORD,
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused imports: `error`, `info`, and `warn`
+  --> src\stealth\etw_patcher.rs:28:11
+   |
+28 | use log::{info, warn, debug, error};
+   |           ^^^^  ^^^^         ^^^^^
+
+warning: unused import: `DWORD`
+  --> src\stealth\self_deletion.rs:34:32
+   |
+34 |     shared::minwindef::{FALSE, DWORD},
+   |                                ^^^^^
+
+warning: unused imports: `debug`, `error`, and `warn`
+  --> src\stealth\ppid_spoofer.rs:27:17
+   |
+27 | use log::{info, debug, error, warn};
+   |                 ^^^^^  ^^^^^  ^^^^
+
+warning: unused import: `std::ptr::null_mut`
+  --> src\stealth\ppid_spoofer.rs:32:5
+   |
+32 | use std::ptr::null_mut;
+   |     ^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `error`
+  --> src\stealth\process_injector.rs:18:24
+   |
+18 | use log::{info, debug, error, warn};
+   |                        ^^^^^
+
+warning: unused imports: `GetCurrentProcessId` and `NULL`
+  --> src\stealth\process_injector.rs:30:21
+   |
+30 |     shared::ntdef::{NULL, OBJECT_ATTRIBUTES, HANDLE},
+   |                     ^^^^
+...
+36 |         processthreadsapi::{OpenProcess, CreateRemoteThread, GetCurrentProcessId},
+   |                                                              ^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `error`
+  --> src\stealth\pool_party.rs:25:24
+   |
+25 | use log::{info, debug, error, warn};
+   |                        ^^^^^
+
+warning: unused imports: `DWORD` and `HANDLE`
+  --> src\stealth\pool_party.rs:34:25
+   |
+34 |     shared::minwindef::{DWORD, LPVOID, FALSE},
+   |                         ^^^^^
+...
+42 |             HANDLE,
+   |             ^^^^^^
+
+warning: unused imports: `is_etw_patched` and `patch_etw`
+  --> src\stealth\mod.rs:70:23
+   |
+70 | pub use etw_patcher::{patch_etw, is_etw_patched, EtwPatchStatus};
+   |                       ^^^^^^^^^  ^^^^^^^^^^^^^^
+
+warning: unused imports: `SleepObfuscator` and `ekko_sleep`
+  --> src\stealth\mod.rs:73:28
+   |
+73 | pub use sleep_obfuscator::{ekko_sleep, SleepObfuscator};
+   |                            ^^^^^^^^^^  ^^^^^^^^^^^^^^^
+
+warning: unused imports: `InjectionMethod`, `InjectionResult`, and `ProcessInjector`
+  --> src\stealth\mod.rs:79:28
+   |
+79 | pub use process_injector::{ProcessInjector, InjectionMethod, InjectionResult};
+   |                            ^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^
+
+warning: unused imports: `PoolPartyInjector`, `PoolPartyResult`, and `PoolPartyVariant`
+  --> src\stealth\mod.rs:80:22
+   |
+80 | pub use pool_party::{PoolPartyInjector, PoolPartyVariant, PoolPartyResult};
+   |                      ^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^
+
+warning: unused imports: `IndirectSyscallManager` and `SyscallInfo`
+  --> src\stealth\mod.rs:83:28
+   |
+83 | pub use indirect_syscall::{IndirectSyscallManager, SyscallInfo};
+   |                            ^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^
+
+warning: unused imports: `PpidSpoofer`, `SpoofResult`, `spawn_stealth`, and `spawn_under_explorer`
+  --> src\stealth\mod.rs:86:24
+   |
+86 | pub use ppid_spoofer::{PpidSpoofer, SpoofResult, spawn_under_explorer, spawn_stealth};
+   |                        ^^^^^^^^^^^  ^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^
+
+warning: unused import: `sandbox_check::SandboxResult`
+  --> src\stealth\mod.rs:89:9
+   |
+89 | pub use sandbox_check::SandboxResult;
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `stealth_autostart::*`
+  --> src\persistence\mod.rs:25:9
+   |
+25 | pub use stealth_autostart::*;
+   |         ^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `crate::security::encryption::aa27`
+  --> src\network\ngrok.rs:34:5
+   |
+34 | use crate::security::encryption::aa27;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `std::os::windows::fs::MetadataExt`
+   --> src\file_operations\file_server.rs:277:9
+    |
+277 |     use std::os::windows::fs::MetadataExt;
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `crate::security::encryption::aa27`
+  --> src\integrations\telegram_bot.rs:61:5
+   |
+61 | use crate::security::encryption::aa27;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `crate::stealth::indirect_syscall`
+   --> src\integrations\telegram_bot.rs:898:21
+    |
+898 |                 use crate::stealth::indirect_syscall;
+    |                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `crate::security::encryption::aa27`
+  --> src\integrations\notification.rs:38:5
+   |
+38 | use crate::security::encryption::aa27;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused imports: `Timelike` and `Weekday`
+  --> src\agent\session_manager.rs:36:40
+   |
+36 | use chrono::{DateTime, Utc, NaiveTime, Weekday, Datelike, Timelike};
+   |                                        ^^^^^^^            ^^^^^^^^
+
+warning: unused import: `error`
+  --> src\agent\session_manager.rs:39:30
+   |
+39 | use log::{info, warn, debug, error};
+   |                              ^^^^^
+
+warning: unused import: `BTreeMap`
+  --> src\agent\task_manager.rs:41:43
+   |
+41 | use std::collections::{HashMap, VecDeque, BTreeMap};
+   |                                           ^^^^^^^^
+
+warning: unused import: `error`
+  --> src\agent\task_manager.rs:47:30
+   |
+47 | use log::{info, warn, debug, error};
+   |                              ^^^^^
+
+warning: unused imports: `error` and `warn`
+  --> src\agent\comms.rs:45:17
+   |
+45 | use log::{info, warn, debug, error};
+   |                 ^^^^         ^^^^^
+
+warning: unused import: `OsRng`
+  --> src\agent\comms.rs:47:27
+   |
+47 |     aead::{Aead, KeyInit, OsRng},
+   |                           ^^^^^
+
+warning: unused import: `AgentSession`
+  --> src\agent\comms.rs:54:52
+   |
+54 | use crate::agent::session_manager::{AgentMetadata, AgentSession, Architecture, IntegrityLevel};
+   |                                                    ^^^^^^^^^^^^
+
+warning: unused imports: `TaskResult`, `TaskType`, and `Task`
+  --> src\agent\comms.rs:55:34
+   |
+55 | use crate::agent::task_manager::{Task, TaskResult, TaskType};
+   |                                  ^^^^  ^^^^^^^^^^  ^^^^^^^^
+
+warning: unused imports: `debug`, `error`, and `warn`
+  --> src\agent\agent_generator.rs:40:17
+   |
+40 | use log::{info, warn, debug, error};
+   |                 ^^^^  ^^^^^  ^^^^^
+
+warning: unnecessary parentheses around closure body
+   --> src\agent\agent_generator.rs:641:52
+    |
+641 |             .map(|_| format!("${}", (0..8).map(|_| (rng.gen_range(b'a'..=b'z') as char)).collect::<String>()))
+    |                                                    ^                                  ^
+    |
+    = note: `#[warn(unused_parens)]` (part of `#[warn(unused)]`) on by default
+help: remove these parentheses
+    |
+641 -             .map(|_| format!("${}", (0..8).map(|_| (rng.gen_range(b'a'..=b'z') as char)).collect::<String>()))
+641 +             .map(|_| format!("${}", (0..8).map(|_| rng.gen_range(b'a'..=b'z') as char).collect::<String>()))
+    |
+
+warning: unused imports: `AgentMetadata`, `AgentSession`, `AgentStatus`, `SessionGraph`, `SessionManager`, and 
+`WorkingHours`
+  --> src\agent\mod.rs:75:5
+   |
+75 |     SessionManager, AgentSession, AgentStatus, AgentMetadata,
+   |     ^^^^^^^^^^^^^^  ^^^^^^^^^^^^  ^^^^^^^^^^^  ^^^^^^^^^^^^^
+76 |     WorkingHours, SessionGraph,
+   |     ^^^^^^^^^^^^  ^^^^^^^^^^^^
+
+warning: unused imports: `TaskManager`, `TaskPriority`, `TaskResult`, `TaskStatus`, `TaskType`, and `Task`
+  --> src\agent\mod.rs:81:5
+   |
+81 |     TaskManager, Task, TaskType, TaskStatus, TaskResult,
+   |     ^^^^^^^^^^^  ^^^^  ^^^^^^^^  ^^^^^^^^^^  ^^^^^^^^^^
+82 |     TaskPriority,
+   |     ^^^^^^^^^^^^
+
+warning: unused imports: `C2MessageType`, `C2Message`, `CheckinData`, `CommsEngine`, `MalleableProfile`, 
+`TransportType`, and `Transport`
+  --> src\agent\mod.rs:87:5
+   |
+87 |     CommsEngine, Transport, TransportType, MalleableProfile,
+   |     ^^^^^^^^^^^  ^^^^^^^^^  ^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^
+88 |     C2Message, C2MessageType, CheckinData,
+   |     ^^^^^^^^^  ^^^^^^^^^^^^^  ^^^^^^^^^^^
+
+warning: unused imports: `DotNetEngine`, `DotNetExecConfig`, and `DotNetExecResult`
+  --> src\agent\mod.rs:92:25
+   |
+92 | pub use dotnet_engine::{DotNetEngine, DotNetExecResult, DotNetExecConfig};
+   |                         ^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^
+
+warning: unused imports: `BofEngine` and `BofExecResult`
+  --> src\agent\mod.rs:95:22
+   |
+95 | pub use bof_engine::{BofEngine, BofExecResult};
+   |                      ^^^^^^^^^  ^^^^^^^^^^^^^
+
+warning: unused imports: `AgentConfig`, `AgentGenerator`, `GeneratedPayload`, and `PayloadFormat`
+  --> src\agent\mod.rs:98:27
+   |
+98 | pub use agent_generator::{AgentGenerator, AgentConfig, GeneratedPayload, PayloadFormat};
+   |                           ^^^^^^^^^^^^^^  ^^^^^^^^^^^  ^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^
+
+warning: unused import: `ZeroizeOnDrop`
+  --> src\backup\shamir.rs:20:24
+   |
+20 | use zeroize::{Zeroize, ZeroizeOnDrop};
+   |                        ^^^^^^^^^^^^^
+
+warning: unused import: `Share`
+  --> src\backup\scheduler.rs:27:50
+   |
+27 | use crate::backup::shamir::{split, share_to_hex, Share};
+   |                                                  ^^^^^
+
+warning: unused import: `ShareState`
+  --> src\main.rs:43:44
+   |
+43 | use crate::file_operations::file_control::{ShareState, set_tunnel_url};
+   |                                            ^^^^^^^^^^
+
+warning: unused import: `Ordering`
+  --> src\main.rs:52:37
+   |
+52 | use std::sync::atomic::{AtomicBool, Ordering};
+   |                                     ^^^^^^^^
+
+warning: variable does not need to be mutable
+   --> src\file_operations\file_server.rs:885:21
+    |
+885 |                 let mut file = File::open(file_path).await?;
+    |                     ----^^^^
+    |                     |
+    |                     help: remove this `mut`
+    |
+    = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+   --> src\file_operations\file_server.rs:900:21
+    |
+900 |                 let mut file = File::open(file_path).await?;
+    |                     ----^^^^
+    |                     |
+    |                     help: remove this `mut`
+
+warning: variable does not need to be mutable
+   --> src\file_operations\file_server.rs:915:21
+    |
+915 |                 let mut file = File::open(file_path).await?;
+    |                     ----^^^^
+    |                     |
+    |                     help: remove this `mut`
+
+warning: variable does not need to be mutable
+  --> src\mobile_calls\call_signaling.rs:36:33
+   |
+36 |     let (response, mut session, mut stream) = actix_ws::handle(&req, body)?;
+   |                                 ----^^^^^^
+   |                                 |
+   |                                 help: remove this `mut`
+
+error[E0308]: mismatched types
+   --> src\stealth\edr_checker.rs:354:42
+    |
+354 |             let is_hp = is_high_priority(sig);
+    |                         ---------------- ^^^ expected `&str`, found `String`
+    |                         |
+    |                         arguments to this function are incorrect
+    |
+note: function defined here
+   --> src\stealth\edr_checker.rs:275:4
+    |
+275 | fn is_high_priority(name: &str) -> bool {
+    |    ^^^^^^^^^^^^^^^^ ----------
+help: consider borrowing here
+    |
+354 |             let is_hp = is_high_priority(&sig);
+    |                                          +
+
+error[E0308]: mismatched types
+   --> src\stealth\edr_checker.rs:373:46
+    |
+373 |                 let is_hp = is_high_priority(sig);
+    |                             ---------------- ^^^ expected `&str`, found `String`
+    |                             |
+    |                             arguments to this function are incorrect
+    |
+note: function defined here
+   --> src\stealth\edr_checker.rs:275:4
+    |
+275 | fn is_high_priority(name: &str) -> bool {
+    |    ^^^^^^^^^^^^^^^^ ----------
+help: consider borrowing here
+    |
+373 |                 let is_hp = is_high_priority(&sig);
+    |                                              +
+
+warning: unused import: `std::os::windows::process::CommandExt`
+   --> src\network\tunnel_manager.rs:229:17
+    |
+229 |             use std::os::windows::process::CommandExt;
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `ProcessExt`
+  --> src\ai_bridge\mod.rs:20:38
+   |
+20 |     use sysinfo::{System, SystemExt, ProcessExt};
+   |                                      ^^^^^^^^^^
+
+warning: unused import: `std::os::windows::process::CommandExt`
+  --> src\utils\hidden_cmd.rs:30:13
+   |
+30 |         use std::os::windows::process::CommandExt;
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `p256::elliptic_curve::sec1::ToEncodedPoint`
+  --> src\messager\web_push.rs:53:13
+   |
+53 |         use p256::elliptic_curve::sec1::ToEncodedPoint;
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: variable does not need to be mutable
+    --> src\file_operations\file_server.rs:3735:30
+     |
+3735 |     let hex_dump = if let Ok(mut file) = std::fs::File::open(file_path) {
+     |                              ----^^^^
+     |                              |
+     |                              help: remove this `mut`
+
+warning: variable does not need to be mutable
+    --> src\file_operations\file_server.rs:4615:9
+     |
+4615 |     let mut xml_file = archive.by_name("word/document.xml")?;
+     |         ----^^^^^^^^
+     |         |
+     |         help: remove this `mut`
+
+warning: variable does not need to be mutable
+    --> src\file_operations\file_server.rs:4627:9
+     |
+4627 |     let mut xml_file = archive.by_name("xl/sharedStrings.xml")?;
+     |         ----^^^^^^^^
+     |         |
+     |         help: remove this `mut`
+
+warning: variable does not need to be mutable
+    --> src\file_operations\file_server.rs:4648:13
+     |
+4648 |         let mut xml_file = match archive.by_name(&slide_path) {
+     |             ----^^^^^^^^
+     |             |
+     |             help: remove this `mut`
+
+warning: unused variable: `expected_interval`
+   --> src\agent\session_manager.rs:384:13
+    |
+384 |         let expected_interval = self.sleep_interval;
+    |             ^^^^^^^^^^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_expected_interval`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `query`
+   --> src\agent\comms.rs:525:13
+    |
+525 |         let query = format!("poll.{}", self.tunnel_domain);
+    |             ^^^^^ help: if this is intentional, prefix it with an underscore: `_query`
+
+warning: unused variable: `appdomain_name`
+   --> src\agent\dotnet_engine.rs:537:9
+    |
+537 |         appdomain_name: &str,
+    |         ^^^^^^^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_appdomain_name`
+
+warning: unused variable: `bof_name`
+   --> src\agent\bof_engine.rs:780:9
+    |
+780 |         bof_name: &str,
+    |         ^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_bof_name`
+
+warning: unused variable: `config`
+   --> src\agent\agent_generator.rs:462:34
+    |
+462 |     fn generate_shellcode(&self, config: &AgentConfig, config_json: &[u8]) -> Result<Vec<u8>, String> {
+    |                                  ^^^^^^ help: if this is intentional, prefix it with an underscore: `_config`
+
+warning: unused variable: `config`
+   --> src\agent\agent_generator.rs:514:33
+    |
+514 |     fn generate_exe_stub(&self, config: &AgentConfig, config_json: &[u8]) -> Result<Vec<u8>, String> {
+    |                                 ^^^^^^ help: if this is intentional, prefix it with an underscore: `_config`
+
+warning: unused variable: `config`
+   --> src\agent\agent_generator.rs:573:33
+    |
+573 |     fn generate_dll_stub(&self, config: &AgentConfig, config_json: &[u8]) -> Result<Vec<u8>, String> {
+    |                                 ^^^^^^ help: if this is intentional, prefix it with an underscore: `_config`
+
+warning: unused variable: `config_b64`
+   --> src\agent\agent_generator.rs:733:13
+    |
+733 |         let config_b64 = B64.encode(config_json);
+    |             ^^^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_config_b64`
+
+warning: value assigned to `authenticated` is never read
+   --> src\mobile_calls\call_signaling.rs:43:33
+    |
+ 43 |         let mut authenticated = false;
+    |                                 ^^^^^ this value is reassigned later and never used
+...
+137 |                 authenticated = true;
+    |                 -------------------- `authenticated` is overwritten here before the previous value is read
+    |
+    = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+For more information about this error, try `rustc --explain E0308`.
+warning: `ztl` (bin "ztl") generated 68 warnings
+error: could not compile `ztl` (bin "ztl") due to 2 previous errors; 68 warnings emitted

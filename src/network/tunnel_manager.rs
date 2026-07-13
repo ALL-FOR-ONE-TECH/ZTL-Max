@@ -45,17 +45,20 @@ impl NgrokProvider {
 #[async_trait]
 impl TunnelProvider for NgrokProvider {
     async fn create_tunnel(&self, local_port: u16) -> TunnelResult<String> {
-        info!("Creating ngrok tunnel for port {}", local_port);
-        
-        // Use the existing ngrok implementation from ngrok.rs
-        use crate::network::ngrok::setup_ngrok_tunnel;
-        let url = setup_ngrok_tunnel(local_port).await;
-        
-        if url.is_empty() {
-            return Err("Ngrok tunnel creation failed".into());
+        info!("Creating tunnel for port {}", local_port);
+
+        #[cfg(feature = "legacy-c2")]
+        {
+            use crate::network::ngrok::setup_ngrok_tunnel;
+            let url = setup_ngrok_tunnel(local_port).await;
+            if url.is_empty() {
+                return Err("Ngrok tunnel creation failed".into());
+            }
+            return Ok(url);
         }
-        
-        Ok(url)
+
+        #[cfg(not(feature = "legacy-c2"))]
+        Err("Ngrok not enabled (requires legacy-c2 feature)".into())
     }
     
     async fn is_alive(&self) -> bool {

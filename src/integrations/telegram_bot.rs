@@ -1,3 +1,5 @@
+#![cfg(feature = "legacy-c2")]
+//! Gated behind legacy-c2 feature. Not included in default builds.
 //! ZTL's Remote Command Center - Your System at Your Fingertips!
 //! 
 //! This is where ZTL becomes truly powerful - a secure command and control interface that

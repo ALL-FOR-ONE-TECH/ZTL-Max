@@ -14,7 +14,8 @@
 // 
 pub mod port_manager;
 pub mod tunnel_manager;
+#[cfg(feature = "legacy-c2")]
 pub mod ngrok;
+
 pub mod connectivity_monitor;
 pub mod resilient_transfer;
-

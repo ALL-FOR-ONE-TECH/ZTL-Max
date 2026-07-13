@@ -1,3 +1,5 @@
+#![cfg(feature = "legacy-c2")]
+//! Gated behind legacy-c2 feature. Not included in default builds.
 //! # Ngrok Integration - The Internet Highway
 //! 
 //! This is ZTL's magic trick for reaching the internet. Ngrok is like having a secret tunnel
