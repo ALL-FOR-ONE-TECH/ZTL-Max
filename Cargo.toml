@@ -1,4 +1,4 @@
-[package]
+﻿[package]
 name = "ztl"
 version = "0.1.0"
 edition = "2021"
@@ -12,6 +12,11 @@ ai-engine = ["ztl-ai"]
 # NOT included by default — these domain strings trigger AV/YARA rules.
 # Enable only for specific deployments: cargo build --features legacy-c2
 legacy-c2 = []
+# Kernel driver integration — enables KMDF (Windows), eBPF (Linux),
+# IOKit/DriverKit (macOS) stubs for ring-0 assisted evasion.
+# Requires the companion driver/dext to be installed separately.
+# cargo build --features kernel-driver
+kernel-driver = []
 
 [profile.release]
 opt-level = "z"             # Size-optimized (different code patterns than opt-3)

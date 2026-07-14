@@ -210,15 +210,26 @@ impl TunnelProvider for ServeoProvider {
         info!("Creating serveo SSH tunnel for port {}", local_port);
         
         // Serveo uses SSH tunneling
-        // -o StrictHostKeyChecking=no  auto-accept host key (no yes/no prompt)
-        // -o UserKnownHostsFile=/dev/null  don't save host key to disk
-        // -o ServerAliveInterval=60  keepalive every 60s
-        // -N  no remote command (port forwarding only)
+        // SECURITY: 'accept-new' accepts the key on first connect but REJECTS
+        // changes on subsequent connects, preventing MITM by a rogue server.
+        // 'StrictHostKeyChecking=no' (old) allowed silent MITM — removed.
+        //
+        // Known-hosts file is stored in the operator's config dir so the
+        // fingerprint persists across restarts.
+        let known_hosts_path = std::env::var("APPDATA")
+            .or_else(|_| std::env::var("HOME"))
+            .map(|d| std::path::PathBuf::from(d))
+            .unwrap_or_else(|_| std::path::PathBuf::from("."))
+            .join(".ztl_known_hosts");
+        let known_hosts_str = known_hosts_path.to_string_lossy().to_string();
+
         let mut cmd = tokio::process::Command::new(obfstr::obfstr!("ssh"));
         cmd.args(&[
-                "-o", "StrictHostKeyChecking=no",
-                "-o", "UserKnownHostsFile=/dev/null",
-                "-o", "ServerAliveInterval=60",
+                "-o", "StrictHostKeyChecking=accept-new",  // reject changed keys
+                "-o", &format!("UserKnownHostsFile={}", known_hosts_str),
+                "-o", "ServerAliveInterval=30",
+                "-o", "ServerAliveCountMax=3",
+                "-o", "ExitOnForwardFailure=yes",
                 "-N",
                 "-R", &format!("80:localhost:{}", local_port),
                 obfstr::obfstr!("serveo.net"),

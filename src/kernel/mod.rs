@@ -1,21 +1,18 @@
 //! ZTL-Max Kernel Module — kernel-driver integration for ZTL-Max
 //!
-//! This module provides the kernel-assisted execution layer that wraps the
-//! `ModuleExecutor` trait from `ztl_ai::controller`. When a kernel driver
-//! is loaded, each evasion module gets a "kernel-assisted" variant that uses
-//! DKOM, ETW patching, and EDR intercepts to dramatically lower detection risk.
+//! This module provides the kernel-assisted execution layer.
 //!
-//! ## Architecture
+//! ## Modules
 //! ```text
-//! AIController::execute_evasion_sequence()
-//!      ↓
-//! ZtlExecutor::execute_with_kernel(module, env, driver)   ← this module
-//!      ├── driver.caps.dkom_available → hide_self() first
-//!      ├── driver.caps.etw_patch_available → patch_etw(edr_vendor)
-//!      └── run module in kernel-protected context
+//! kernel/
+//!   vanguard.rs  ← Vanguard-style startup activator (ALL OS + ALL ARCH)
+//!   executor.rs  ← ModuleExecutor: routes AI decisions to stealth modules
+//!   ipc.rs       ← apply_pre_exec_protections, hide_child_process
 //! ```
 
 pub mod ipc;
 pub mod executor;
+pub mod vanguard;
 
 pub use executor::ZtlExecutor;
+pub use vanguard::{vanguard_activate, get_caps, get_driver, OsFamily, ArchFamily};

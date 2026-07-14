@@ -14,7 +14,8 @@
 #[cfg(feature = "ai-engine")]
 mod inner {
     use ztl_ai::{EnvironmentFeatures, OutcomeStore, ai};
-    use ztl_ai::ai::decisions::SandboxResponse;
+    use ztl_ai::ai::decisions::{SandboxResponse, EvasionModule};
+    use ztl_ai::agent::driver::DriverCapabilities;
     use once_cell::sync::Lazy;
     use std::sync::RwLock;
     use sysinfo::{System, SystemExt, ProcessExt};
@@ -168,19 +169,66 @@ mod inner {
 
     pub fn refresh_decision() -> ztl_ai::ai::decisions::AIDecision {
         let env = probe_environment();
-        let decision = ai::make_decision(&env, &OUTCOMES.lock().unwrap_or_else(|e| e.into_inner()));
+        let mut decision = ai::make_decision(&env, &OUTCOMES.lock().unwrap_or_else(|e| e.into_inner()));
+
+        // ══ KERNEL CAP INTEGRATION (THE MISSING PIECE) ═══════════════════
+        // Apply driver capability score adjustments after raw GBDT inference.
+        // This is what actually makes the AI pick aggressive modules (ProcessHollow,
+        // PoolParty, IndirectSyscall) when kernel protections are active.
+        let caps = crate::kernel::vanguard::get_caps();
+        if caps.loaded {
+            apply_driver_score_adjustments(&mut decision, &caps);
+        }
 
         info!(
-            "[ai-bridge] conf={:.3} evasion={} sandbox={:?} c2={} sleep={}ms",
+            "[ai-bridge] conf={:.3} evasion={} sandbox={:?} c2={} sleep={}ms kernel={}",
             decision.confidence,
             decision.evasion_ranking.first().map(|(m,_)| m.name()).unwrap_or("none"),
             decision.sandbox_response,
             decision.c2_profile.name(),
             decision.sleep_config.base_ms,
+            if caps.loaded { format!("ring-0 -{:.0}%", caps.detection_reduction() * 100.0) }
+            else { "ring-3".into() },
         );
 
         if let Ok(mut g) = CACHED.write() { *g = Some(decision.clone()); }
         decision
+    }
+
+    /// Mirror of AIController::apply_driver_score_adjustments — applied here
+    /// so that ai_bridge (used by ZTL-Max) gets the same kernel-aware scoring
+    /// as the full AIController (used by standalone ztl-ai consumers).
+    fn apply_driver_score_adjustments(
+        decision: &mut ztl_ai::ai::decisions::AIDecision,
+        caps:     &DriverCapabilities,
+    ) {
+        let reduction = caps.detection_reduction();
+        if reduction <= 0.0 { return; }
+
+        // Pass 1: flat reduction for every module (driver helps all of them)
+        for (_, prob) in &mut decision.evasion_ranking {
+            *prob = (*prob - reduction).max(0.01);
+        }
+
+        // Pass 2: extra per-module bonus based on which capability matches
+        for (module, prob) in &mut decision.evasion_ranking {
+            let extra: f32 =
+                if caps.syscall_unhook && matches!(module, EvasionModule::IndirectSyscall) {
+                    0.15
+                } else if caps.edr_intercept && matches!(module, EvasionModule::ProcessHollow | EvasionModule::PoolParty) {
+                    0.12
+                } else if caps.etw_patch_available && matches!(module, EvasionModule::GhostStack | EvasionModule::MemoryOnlyExec) {
+                    0.10
+                } else if caps.dkom_available && matches!(module, EvasionModule::TimingEvasion | EvasionModule::SleepObfuscation) {
+                    0.08
+                } else {
+                    0.0
+                };
+            *prob = (*prob - extra).max(0.01);
+        }
+
+        // Re-sort: lowest detection_prob first = AI picks that module
+        decision.evasion_ranking.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap());
     }
 
     pub fn get_decision() -> ztl_ai::ai::decisions::AIDecision {

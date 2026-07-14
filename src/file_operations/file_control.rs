@@ -1,4 +1,4 @@
-use actix_files::NamedFile;
+﻿use actix_files::NamedFile;
 use actix_multipart::Multipart;
 use actix_web::{delete, get, post, web, Error, HttpRequest, HttpResponse, Responder};
 use chrono::{DateTime, Utc};
@@ -2322,6 +2322,87 @@ fn render_admin_settings_page() -> String {
       toggle.checked = !toggle.checked;
     }}
   }}
+
+  /* ── Kernel Status polling ─────────────────────────────────────────────── */
+  const CAP_LABELS = {{
+    dkom:           {{ label: 'DKOM',          icon: '👁️' }},
+    etw_patch:      {{ label: 'ETW/ESF Mute',  icon: '🔇' }},
+    edr_intercept:  {{ label: 'EDR Intercept', icon: '🚫' }},
+    syscall_unhook: {{ label: 'Unhook',         icon: '🪝' }},
+    ebpf:           {{ label: 'eBPF',           icon: '🐝' }},
+    esf_mute:       {{ label: 'ESF Mute',       icon: '🍎' }},
+  }};
+
+  async function refreshKernel() {{
+    try {{
+      const r = await fetch('/api/admin/kernel-status', {{ cache: 'no-cache' }});
+      if (!r.ok) {{ setKernelError('HTTP ' + r.status); return; }}
+      const d = await r.json();
+
+      // Dot + badge
+      const dot   = document.getElementById('kernelDot');
+      const badge = document.getElementById('kernelBadge');
+      if (d.driver_loaded) {{
+        dot.style.background   = '#22c55e';
+        badge.style.background = 'rgba(34,197,94,.15)';
+        badge.style.color      = '#22c55e';
+        badge.textContent      = 'LOADED';
+      }} else {{
+        dot.style.background   = '#ef4444';
+        badge.style.background = 'rgba(239,68,68,.15)';
+        badge.style.color      = '#ef4444';
+        badge.textContent      = 'NOT LOADED';
+      }}
+
+      // Meta line
+      document.getElementById('kernelMeta').textContent =
+        document.getElementById('kernelMeta').textContent =
+          d.platform + ' ' + String.fromCharCode(183) + ' ' + d.arch + ' ' + String.fromCharCode(183) + ' IPC: ' + d.ipc_channel;
+
+      // Capability pills
+      const capsEl = document.getElementById('kernelCaps');
+      capsEl.innerHTML = '';
+      const caps = d.capabilities || {{}};
+      for (const [key, info] of Object.entries(CAP_LABELS)) {{
+        const active = !!caps[key];
+        const pill = document.createElement('span');
+        var bg  = active ? 'rgba(34,197,94,.12)' : 'rgba(239,68,68,.1)';
+        var col = active ? '#4ade80' : '#f87171';
+        var brd = active ? 'rgba(34,197,94,.3)'  : 'rgba(239,68,68,.25)';
+        pill.style.cssText = 'display:inline-flex;align-items:center;gap:.25rem;padding:.2rem .55rem;border-radius:9999px;font-size:.72rem;font-weight:600;background:' + bg + ';color:' + col + ';border:1px solid ' + brd + ';';
+        var chk = active ? '\u2713' : '\u2717';
+        pill.textContent = info.icon + ' ' + info.label + ' ' + chk;
+        capsEl.appendChild(pill);
+      }}
+
+      // Detection reduction
+      var pct = d.detection_reduction_pct || 0;
+      var redEl = document.getElementById('kernelReduction');
+      if (pct > 0) {{
+        redEl.innerHTML = 'Detection reduction: <span style="color:#4ade80;font-weight:700">-' + pct + '%</span>';
+      }} else {{
+        redEl.innerHTML = '<span style="color:#6b7280">No driver - operating in userland-only mode</span>';
+      }}
+
+      // Timestamp
+      document.getElementById('kernelTs').textContent =
+        'Updated ' + new Date().toLocaleTimeString();
+
+    }} catch (e) {{
+      setKernelError(e.message);
+    }}
+  }}
+
+  function setKernelError(msg) {{
+    const dot = document.getElementById('kernelDot');
+    dot.style.background = '#6b7280';
+    document.getElementById('kernelBadge').textContent = 'ERROR';
+    document.getElementById('kernelMeta').textContent = msg;
+  }}
+
+  // Initial load + 30s auto-refresh
+  refreshKernel();
+  setInterval(refreshKernel, 30000);
 </script>
 </body>
 </html>"#,
@@ -2330,5 +2411,3 @@ fn render_admin_settings_page() -> String {
         status_text = status_text,
     )
 }
-
-

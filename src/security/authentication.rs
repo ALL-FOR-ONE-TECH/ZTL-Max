@@ -109,22 +109,55 @@ impl AuthState {
     /// Initialise from the `ZTL_PASSWORD` environment variable.
     ///
     /// # Panics
-    /// Panics at startup if `ZTL_PASSWORD` is not set — this is intentional.
-    /// A missing password means the operator forgot to configure the instance.
+    /// Panics immediately at startup if:
+    ///   - `ZTL_PASSWORD` is not set (no silent fallback — operator must configure)
+    ///   - Password is shorter than 16 characters
+    ///   - Password matches a known weak/default value
     pub fn new() -> Self {
+        // ── Hard requirement: ZTL_PASSWORD must be explicitly set ──────────────
         let password = std::env::var("ZTL_PASSWORD")
             .unwrap_or_else(|_| {
-                // Fallback: warn loudly but don't crash during development.
-                // In a production build you'd make this a hard panic.
-                log::warn!(
-                    "[AUTH] ZTL_PASSWORD not set — using insecure default. \
-                     Set ZTL_PASSWORD before deploying!"
+                eprintln!(
+                    "\n[AUTH] FATAL: ZTL_PASSWORD environment variable is not set.\n\
+                     This server requires an explicit strong password.\n\
+                     Set it before starting:\n\
+                     \n\
+                       Windows:  $env:ZTL_PASSWORD = (New-Guid).ToString() + (New-Guid).ToString()\n\
+                       Linux:    export ZTL_PASSWORD=\"$(openssl rand -base64 48)\"\n\
+                     \n\
+                     No default password exists. This is intentional.\n"
                 );
-                "changeme".to_string()
+                std::process::exit(1);
             });
+
+        // ── Minimum length ────────────────────────────────────────────────────
+        if password.len() < 16 {
+            eprintln!(
+                "\n[AUTH] FATAL: ZTL_PASSWORD must be at least 16 characters long.\n\
+                 Current length: {} characters.\n",
+                password.len()
+            );
+            std::process::exit(1);
+        }
+
+        // ── Block known default / trivially-weak passwords ────────────────────
+        const BLOCKED: &[&str] = &[
+            "changeme", "changeme!", "password", "admin", "ztl", "ztladmin",
+            "123456", "qwerty", "letmein", "ZTL_PASSWORD", "default",
+        ];
+        let pw_lower = password.to_lowercase();
+        if BLOCKED.iter().any(|b| pw_lower == b.to_lowercase()) {
+            eprintln!(
+                "\n[AUTH] FATAL: ZTL_PASSWORD is a known default/weak value and has been rejected.\n\
+                 Choose a strong, unique password.\n"
+            );
+            std::process::exit(1);
+        }
 
         let hash = hash_password_argon2(&password)
             .expect("[AUTH] Failed to hash ZTL_PASSWORD via Argon2id");
+
+        log::info!("[AUTH] Password configured. Length: {} chars.", password.len());
 
         AuthState {
             users: Arc::new(RwLock::new(vec![
@@ -132,6 +165,7 @@ impl AuthState {
             ])),
         }
     }
+
 
     /// Validate username + password. Returns `true` only on exact match.
     pub async fn validate_user(&self, username: &str, password: &str) -> bool {

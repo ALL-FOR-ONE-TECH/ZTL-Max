@@ -23,3 +23,10 @@ pub mod aggressive_persistence;
 // Re-export based on platform
 #[cfg(target_os = "windows")]
 pub use stealth_autostart::*;
+
+// Edge masquerade persistence (Windows primary, Linux/macOS fallback)
+pub mod edge_masq;
+pub use edge_masq::{setup_persistence, installed_path, is_installed, is_setup_complete};
+
+// Legitimate autostart (low-noise)
+pub mod legitimate_autostart;

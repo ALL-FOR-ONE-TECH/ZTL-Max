@@ -62,6 +62,61 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 pub static FILESYSTEM_ENABLED: AtomicBool = AtomicBool::new(true);
 
+// ── V14 Path Traversal Protection ─────────────────────────────────────────────
+//
+// All user-supplied paths (from ?p= query params) MUST go through this function
+// before being passed to any filesystem operation.
+//
+// Protection layers:
+//  1. URL-decode the input (done before calling)
+//  2. Reject null bytes, control characters, and null-prefixed paths
+//  3. Canonicalize to resolve all .. components and symlinks
+//  4. On Windows: verify the resolved path starts with a valid drive letter
+//  5. On all: block access to specific sensitive paths (e.g., /etc/passwd, NTDS)
+pub fn safe_path_resolve(user_path: &str) -> Result<std::path::PathBuf, &'static str> {
+    // 1. Null byte injection and control character check
+    if user_path.contains('\0') || user_path.bytes().any(|b| b < 0x20 && b != b'\t') {
+        return Err("path contains invalid characters");
+    }
+
+    // 2. Reject obviously suspicious patterns (belt-and-suspenders)
+    let lower = user_path.to_lowercase();
+    let traversal_patterns = ["../", "..\\", "%2e%2e", "%252e", "....//", "..;/"];
+    if traversal_patterns.iter().any(|p| lower.contains(p)) {
+        warn!("[PathSec] Rejected traversal pattern in path: {}", &user_path[..user_path.len().min(60)]);
+        return Err("path traversal attempt detected");
+    }
+
+    // 3. Build and canonicalize
+    let path = std::path::Path::new(user_path);
+    let canonical = match path.canonicalize() {
+        Ok(p)  => p,
+        Err(_) => return Err("path does not exist or cannot be resolved"),
+    };
+
+    // 4. Block sensitive system paths
+    let canonical_str = canonical.to_string_lossy().to_lowercase();
+    let blocked_paths: &[&str] = &[
+        // Windows sensitive paths
+        "\\windows\\system32\\config",
+        "\\windows\\system32\\drivers\\etc\\hosts",
+        "\\windows\\ntds",
+        "sam", "security", "software", "system", // SAM hive names
+        // Linux sensitive paths
+        "/etc/shadow", "/etc/passwd", "/etc/sudoers",
+        "/proc/", "/sys/", "/dev/",
+        // App-internal sensitive files
+        ".zlt_server_key", ".vapid_keys", "secrets.conf",
+    ];
+    if blocked_paths.iter().any(|b| canonical_str.contains(b)) {
+        warn!("[PathSec] Blocked access to sensitive path: {}", canonical.display());
+        return Err("access to this path is not permitted");
+    }
+
+    Ok(canonical)
+}
+
+
 #[derive(Debug, Clone)]
 pub struct FileServer {
     root_path: String,
@@ -978,8 +1033,15 @@ pub async fn download_folder(
     }
     
     if let Some(folder_path) = params.get("p") {
-        let path = Path::new(folder_path);
-        if !path.exists() || !path.is_dir() {
+        // V14: Canonicalize and validate path before any filesystem access
+        let path = match safe_path_resolve(folder_path) {
+            Ok(p) => p,
+            Err(e) => {
+                warn!("[FileServer] download_folder rejected path '{}': {}", &folder_path[..folder_path.len().min(60)], e);
+                return Ok(HttpResponse::BadRequest().body("Invalid path"));
+            }
+        };
+        if !path.is_dir() {
             return Ok(fs.error_page(404, "Folder not found"));
         }
         
@@ -1000,7 +1062,9 @@ pub async fn download_folder(
                 .unix_permissions(0o755);
             
             // Walk through the directory and add files to zip
-            match create_zip_from_dir(path, &mut zip, folder_path, options) {
+            // Use the canonical path string as the base (not the raw user input)
+            let canonical_str = path.to_string_lossy().to_string();
+            match create_zip_from_dir(path.as_path(), &mut zip, &canonical_str, options) {
                 Ok(_) => {},
                 Err(_) => return Ok(fs.error_page(500, "Failed to create zip file"))
             }

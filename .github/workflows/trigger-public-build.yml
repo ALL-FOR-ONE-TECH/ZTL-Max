@@ -49,7 +49,7 @@ jobs:
               "event_type": "build-request",
               "client_payload": {
                 "private_repo_ref": "${{ steps.inputs.outputs.branch_name }}",
-                "build_platforms": "linux,windows,macos",
+                "build_platforms": "linux-x86_64,linux-aarch64,windows-x86_64,windows-aarch64,macos-x86_64,macos-aarch64",
                 "customer_name": "${{ steps.inputs.outputs.ztl_unique_id }}",
                 "upload_to_s3": true
               }

