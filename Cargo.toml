@@ -1,4 +1,4 @@
-﻿[package]
+[package]
 name = "ztl"
 version = "0.1.0"
 edition = "2021"
@@ -83,10 +83,11 @@ url = "2.5.0"
 htmlescape = "0.3"
 indicatif = "0.18.0"
 num_cpus = "1.16"
-# ── ZTL-AI Decision Engine ────────────────────────────────────────────────────
+# ══ ZTL-AI Decision Engine (embedded — no separate repo needed in CI) ═════════════════
 # Embedded GBDT model: no external calls, <500KB binary footprint.
-# Enable with: cargo build --features ai-engine
-ztl-ai = { path = "../Ztl-ai", optional = true }
+# Source lives in crates/ztl-ai/ — part of this workspace, no checkout needed.
+# Enable with: cargo build --features ai-engine  (on by default)
+ztl-ai = { path = "crates/ztl-ai", optional = true }
 
 # Cryptography and security
 thiserror = "1.0.40"
@@ -160,6 +161,12 @@ winres = "0.1"
 rand = "0.8"
 
 [workspace]
+# ztl-ai is a git submodule at crates/ztl-ai/ — it has its own [workspace]
+# declaration in its own Cargo.toml, so it manages itself.
+# We reference it only via the path dep above:
+#   ztl-ai = { path = "crates/ztl-ai", optional = true }
+# Cargo resolves path deps across workspace boundaries correctly.
+exclude = ["crates/ztl-ai"]
 
 [[test]]
 name = "security_integration"

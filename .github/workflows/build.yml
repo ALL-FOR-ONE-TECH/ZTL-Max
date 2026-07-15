@@ -1,0 +1,240 @@
+name: ZTL Build & Release
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Professional multi-platform build pipeline.
+#
+# Architecture:
+#   - ZTL-Max is the main repo.
+#   - ztl-ai is a git SUBMODULE at crates/ztl-ai/ (pinned commit, versioned).
+#   - CI checks out ZTL-Max + initialises the submodule in one step.
+#   - Cargo resolves `ztl-ai = { path = "crates/ztl-ai" }` locally.
+#   - Builds 7 platform targets in parallel using a matrix strategy.
+#   - Artifacts uploaded to GitHub artifact store + S3 (if configured).
+#   - Output binaries are also published back as a GitHub Release tag.
+#
+# Triggers:
+#   push to main         → full matrix build
+#   pull_request to main → build (no upload)
+#   workflow_dispatch    → manual build with optional S3 upload
+#   repository_dispatch  → triggered by customer portal (user build request)
+# ─────────────────────────────────────────────────────────────────────────────
+
+on:
+  push:
+    branches: [main, master]
+    tags: ["v*"]
+    paths-ignore: ["**.md", "docs/**", ".github/ISSUE_TEMPLATE/**"]
+
+  pull_request:
+    branches: [main, master]
+
+  workflow_dispatch:
+    inputs:
+      targets:
+        description: "Space-separated Rust targets (leave blank for all)"
+        required: false
+        default: ""
+      ztl_unique_id:
+        description: "Customer ID → used in S3 path"
+        required: false
+        default: "dev"
+      upload_s3:
+        description: "Upload artifacts to S3?"
+        type: boolean
+        default: false
+      create_release:
+        description: "Create a GitHub Release?"
+        type: boolean
+        default: false
+
+  repository_dispatch:
+    types: [build-request]
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Global env
+# ─────────────────────────────────────────────────────────────────────────────
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_NET_RETRY: 3
+  CARGO_INCREMENTAL: 0           # deterministic builds in CI
+  BUILD_FEATURES: "ai-engine"    # always embed the GBDT model
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Build matrix
+# ─────────────────────────────────────────────────────────────────────────────
+jobs:
+  build:
+    name: ${{ matrix.artifact_name }}
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write   # needed for GitHub Release creation
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # ── Linux ──────────────────────────────────────────────────────────
+          - { os: ubuntu-latest,  target: x86_64-unknown-linux-musl,      artifact_name: ztl-linux-x86_64,         cross: false, ext: ""     }
+          - { os: ubuntu-latest,  target: aarch64-unknown-linux-musl,     artifact_name: ztl-linux-aarch64,        cross: true,  ext: ""     }
+          - { os: ubuntu-latest,  target: armv7-unknown-linux-musleabihf, artifact_name: ztl-linux-armv7,          cross: true,  ext: ""     }
+          # ── Windows ────────────────────────────────────────────────────────
+          - { os: windows-latest, target: x86_64-pc-windows-msvc,         artifact_name: ztl-windows-x86_64.exe,  cross: false, ext: ".exe" }
+          - { os: windows-latest, target: aarch64-pc-windows-msvc,        artifact_name: ztl-windows-aarch64.exe, cross: false, ext: ".exe" }
+          # ── macOS ──────────────────────────────────────────────────────────
+          - { os: macos-latest,   target: aarch64-apple-darwin,           artifact_name: ztl-macos-aarch64,       cross: false, ext: ""     }
+          - { os: macos-latest,   target: x86_64-apple-darwin,            artifact_name: ztl-macos-x86_64,        cross: false, ext: ""     }
+
+    steps:
+      # ── 1. Checkout (with submodule) ───────────────────────────────────────
+      #
+      # `submodules: true` initialises crates/ztl-ai/ to the pinned commit
+      # stored in .gitmodules — NO separate repo checkout, NO token juggling.
+      #
+      # For PRIVATE submodules: add a Deploy Key to the ztl-ai repo and
+      # reference it via secrets.SUBMODULE_SSH_KEY (see docs below).
+      # ──────────────────────────────────────────────────────────────────────
+      - name: Checkout ZTL-Max + ztl-ai submodule
+        uses: actions/checkout@v4
+        with:
+          submodules: true          # recursive=false is fine; we have one level
+          fetch-depth: 1
+          # If ztl-ai is private, uncomment and set this secret:
+          # token: ${{ secrets.SUBMODULE_DEPLOY_TOKEN }}
+
+      # ── 2. Rust toolchain + target ─────────────────────────────────────────
+      - name: Install Rust stable + ${{ matrix.target }}
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      # ── 3. Cargo cache ─────────────────────────────────────────────────────
+      - name: Cache Cargo registry & build artefacts
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: ${{ runner.os }}-${{ matrix.target }}-cargo-${{ hashFiles('Cargo.lock', 'crates/ztl-ai/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ matrix.target }}-cargo-
+
+      # ── 4. Cross (ARM Linux only) ──────────────────────────────────────────
+      - name: Install cross (for ARM targets)
+        if: matrix.cross == true
+        run: cargo install cross --locked --git https://github.com/cross-rs/cross
+
+      # ── 5. Build ───────────────────────────────────────────────────────────
+      - name: cargo build --release (${{ matrix.target }})
+        shell: bash
+        env:
+          RUSTFLAGS: "-C target-feature=+crt-static"
+        run: |
+          CMD="cargo"
+          [ "${{ matrix.cross }}" = "true" ] && CMD="cross"
+
+          $CMD build \
+            --release \
+            --bin ztl \
+            --target "${{ matrix.target }}" \
+            --features "${{ env.BUILD_FEATURES }}" \
+            --locked
+
+      # ── 6. Stage artifact ──────────────────────────────────────────────────
+      - name: Stage binary as ${{ matrix.artifact_name }}
+        shell: bash
+        run: |
+          SRC="target/${{ matrix.target }}/release/ztl${{ matrix.ext }}"
+          cp "$SRC" "${{ matrix.artifact_name }}"
+
+          # Print binary stats
+          SIZE=$(du -sh "${{ matrix.artifact_name }}" | cut -f1)
+          SHA=$(sha256sum "${{ matrix.artifact_name }}" | cut -d' ' -f1)
+          echo "Binary: ${{ matrix.artifact_name }}"
+          echo "Size  : $SIZE"
+          echo "SHA256: $SHA"
+          echo "sha256=$SHA"   >> "$GITHUB_OUTPUT"
+          echo "size=$SIZE"    >> "$GITHUB_OUTPUT"
+
+      # ── 7. Upload to GitHub Actions artifact store ─────────────────────────
+      - name: Upload artifact → GitHub Actions
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact_name }}
+          path: ${{ matrix.artifact_name }}
+          if-no-files-found: error
+          retention-days: 30
+
+      # ── 8. Upload to S3 (optional, customer builds) ───────────────────────
+      - name: Upload artifact → S3
+        if: |
+          (github.event_name == 'repository_dispatch' && github.event.client_payload.upload_to_s3 == true)
+          || (github.event_name == 'workflow_dispatch' && github.event.inputs.upload_s3 == 'true')
+        shell: bash
+        env:
+          AWS_ACCESS_KEY_ID:     ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION:    ${{ vars.AWS_REGION || 'us-east-1' }}
+        run: |
+          CUSTOMER="${{ github.event.client_payload.customer_name
+                       || github.event.inputs.ztl_unique_id
+                       || 'dev' }}"
+          DEST="s3://ztl-exe/customers/${CUSTOMER}/${{ matrix.artifact_name }}"
+          aws s3 cp "${{ matrix.artifact_name }}" "$DEST" --no-progress
+          echo "Uploaded → ${DEST}"
+
+  # ─────────────────────────────────────────────────────────────────────────
+  # GitHub Release (on tag push or manual with create_release=true)
+  # ─────────────────────────────────────────────────────────────────────────
+  release:
+    name: GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    if: |
+      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
+      || (github.event_name == 'workflow_dispatch' && github.event.inputs.create_release == 'true')
+
+    steps:
+      - name: Download all build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-artifacts/
+          merge-multiple: true
+
+      - name: Create GitHub Release with all binaries
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name || format('build-{0}', github.run_number) }}
+          name: "ZTL ${{ github.ref_name || format('Build #{0}', github.run_number) }}"
+          draft: false
+          prerelease: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+          files: release-artifacts/**
+          generate_release_notes: true
+
+  # ─────────────────────────────────────────────────────────────────────────
+  # Build summary
+  # ─────────────────────────────────────────────────────────────────────────
+  summary:
+    name: Summary
+    needs: build
+    runs-on: ubuntu-latest
+    if: always()
+    steps:
+      - name: Write summary
+        run: |
+          echo "## ZTL Build — \`${{ github.sha }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "| Platform | Status |" >> $GITHUB_STEP_SUMMARY
+          echo "|---|---|" >> $GITHUB_STEP_SUMMARY
+          echo "| ztl-linux-x86_64       | ${{ needs.build.result }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| ztl-linux-aarch64      | ${{ needs.build.result }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| ztl-linux-armv7        | ${{ needs.build.result }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| ztl-windows-x86_64.exe | ${{ needs.build.result }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| ztl-windows-aarch64.exe| ${{ needs.build.result }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| ztl-macos-aarch64      | ${{ needs.build.result }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| ztl-macos-x86_64       | ${{ needs.build.result }} |" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "**ztl-ai:** submodule at \`crates/ztl-ai/\` — pinned to \`$(git -C crates/ztl-ai rev-parse HEAD 2>/dev/null || echo 'n/a')\`" >> $GITHUB_STEP_SUMMARY || true
