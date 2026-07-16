@@ -115,21 +115,13 @@ jobs:
             ext: ""
 
     steps:
-      # ── 1. Checkout (with submodule) ───────────────────────────────────────
-      # `submodules: true` initialises crates/ztl-ai/ to the pinned commit
-      # stored in .gitmodules. Single checkout — no cross-repo token needed
-      # as long as ztl-ai is public. For private submodule, add:
-      #   token: ${{ secrets.SUBMODULE_DEPLOY_TOKEN }}
-      - name: Checkout ZTL-Max + ztl-ai submodule
+      # ── 1. Checkout ────────────────────────────────────────────────────────
+      - name: Checkout ZTL-Max (includes ztl-ai in crates/)
         uses: actions/checkout@v4
         with:
-          submodules: true
           fetch-depth: 1
-          # GH_PAT = Personal Access Token with `repo` read scope on both
-          # ZTL-Max AND Ztl-ai repos. Add it in:
-          # ZTL-Max → Settings → Secrets → Actions → New repository secret
-          # Name: GH_PAT
-          token: ${{ secrets.GH_PAT }}
+          # ztl-ai source lives in crates/ztl-ai/ — tracked in this repo.
+          # No submodules, no tokens, no cross-repo access needed.
 
       # ── 2. Rust toolchain + target ─────────────────────────────────────────
       - name: Install Rust stable + ${{ matrix.target }}
