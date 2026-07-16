@@ -1,3 +1,4 @@
+﻿#![cfg(target_os = "windows")]
 //! Legitimate Autostart Installation
 //! 
 //! This module implements autostart in a way that appears completely legitimate

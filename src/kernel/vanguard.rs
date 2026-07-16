@@ -288,8 +288,8 @@ fn apply_header_stomp(os: OsFamily) {
             #[cfg(target_os = "macos")]
             {
                 use crate::stealth::header_stomper_macho;
-                if !header_stomper_macho::is_stomped_macho() {
-                    let r = header_stomper_macho::stomp_self_macho();
+                if !header_stomper_macho::is_stomped() {
+                    let r = header_stomper_macho::stomp_self();
                     if r.success {
                         info!("[vanguard] ✓ Mach-O header stomped (memory scanner broken)");
                     }
@@ -528,10 +528,10 @@ async fn apply_unknown_os_protections() {
     info!("[vanguard] Unknown OS — applying generic POSIX protections");
 
     tokio::task::spawn_blocking(|| {
-        // Try prctl (Linux-compatible)
-        #[cfg(target_family = "unix")]
+        // Try prctl (Linux-only — NOT available on macOS despite being unix)
+        #[cfg(target_os = "linux")]
         unsafe {
-            // PR_SET_DUMPABLE = 4 on most POSIX systems
+            // PR_SET_DUMPABLE = 4 on Linux
             let r = libc::prctl(4, 0, 0, 0, 0);
             if r == 0 {
                 info!("[vanguard] ✓ Unknown OS: prctl(PR_SET_DUMPABLE=0) applied");

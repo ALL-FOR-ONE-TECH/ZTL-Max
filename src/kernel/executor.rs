@@ -1,3 +1,4 @@
+﻿#![cfg(target_os = "windows")]
 //! ZtlExecutor — concrete implementation of ztl_ai::controller::ModuleExecutor for ZTL-Max.
 //!
 //! Routes EvasionModule decisions to actual ZTL-Max stealth module implementations.

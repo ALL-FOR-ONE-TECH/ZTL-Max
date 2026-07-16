@@ -284,6 +284,11 @@ pub fn perform_legitimate_registry_operations() {
         .output();
 }
 
+#[cfg(not(windows))]
+pub fn perform_legitimate_registry_operations() {
+    // no-op on non-Windows — registry is a Windows concept
+}
+
 /// Network operations that appear legitimate
 pub async fn perform_legitimate_network_operations() {
     // DNS lookups for legitimate services
