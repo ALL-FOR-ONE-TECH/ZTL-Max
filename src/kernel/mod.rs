@@ -11,8 +11,10 @@
 //! ```
 
 pub mod ipc;
+#[cfg(target_os = "windows")]
 pub mod executor;
 pub mod vanguard;
 
+#[cfg(target_os = "windows")]
 pub use executor::ZtlExecutor;
 pub use vanguard::{vanguard_activate, get_caps, get_driver, OsFamily, ArchFamily};
