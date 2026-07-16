@@ -1,3 +1,4 @@
+﻿#![cfg(target_os = "windows")]
 //! PPID Spoofing Module
 //! 
 //! This module allows spawning processes with a fake Parent Process ID (PPID).

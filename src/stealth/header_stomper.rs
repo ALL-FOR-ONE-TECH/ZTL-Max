@@ -1,3 +1,4 @@
+﻿#![cfg(target_os = "windows")]
 #![allow(dead_code, unused_imports)]
 //! # PE Header Stomper — Anti-Memory-Scanner Module
 //!

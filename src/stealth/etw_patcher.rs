@@ -1,3 +1,4 @@
+﻿#![cfg(target_os = "windows")]
 //! ETW (Event Tracing for Windows) Patching Module
 //! 
 //! This module disables ETW telemetry to blind EDR/AV sensors.

@@ -1,3 +1,4 @@
+﻿#![cfg(target_os = "windows")]
 //! Indirect Syscalls Module
 //! 
 //! This module provides indirect syscall execution for Windows to bypass EDR hooks.

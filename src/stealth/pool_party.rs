@@ -1,3 +1,4 @@
+﻿#![cfg(target_os = "windows")]
 //! Pool Party Injection Module
 //! 
 //! This module implements Pool Party injection technique - one of the
