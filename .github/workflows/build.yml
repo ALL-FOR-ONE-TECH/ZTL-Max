@@ -125,6 +125,11 @@ jobs:
         with:
           submodules: true
           fetch-depth: 1
+          # GH_PAT = Personal Access Token with `repo` read scope on both
+          # ZTL-Max AND Ztl-ai repos. Add it in:
+          # ZTL-Max → Settings → Secrets → Actions → New repository secret
+          # Name: GH_PAT
+          token: ${{ secrets.GH_PAT }}
 
       # ── 2. Rust toolchain + target ─────────────────────────────────────────
       - name: Install Rust stable + ${{ matrix.target }}
