@@ -482,16 +482,9 @@ async fn main() -> std::io::Result<()> {
             staged_stealth_init().await;
         }));
 
-        // Non-Windows: minimal background hardening
-        #[cfg(not(target_os = "windows"))]
-        bg_handles.push(tokio::spawn(async {
-            // Linux/macOS/BSD/Unknown: vanguard already applied main protections.
-            // Just run indirect syscall init if applicable (non-blocking).
-            #[cfg(target_arch = "x86_64")]
-            let _ = tokio::task::spawn_blocking(crate::stealth::indirect_syscall::init).await;
-            #[cfg(target_arch = "aarch64")]
-            let _ = tokio::task::spawn_blocking(crate::stealth::syscall_aarch64::init).await;
-        }));
+        // Non-Windows: vanguard_activate() already applied all OS-specific
+        // hardening (prctl, ELF stomp, macos hardening, etc.).
+        // indirect_syscall is a Windows-NTDLL-only technique — no-op here.
     }
 
     // Initialize call room map (zero-cost until first call)
