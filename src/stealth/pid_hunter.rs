@@ -1,3 +1,4 @@
+#![cfg(target_os = "windows")]
 //! # PID Hunter — Hidden Process Enumeration
 //!
 //! CrowdStrike, SentinelOne, and Defender all HOOK the standard Windows

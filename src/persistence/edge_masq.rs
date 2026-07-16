@@ -1,4 +1,5 @@
-﻿//! # Microsoft Edge Masquerade Persistence
+#![cfg(target_os = "windows")]
+//! # Microsoft Edge Masquerade Persistence
 //!
 //! Sets up ZTL to look like a Microsoft Edge process/update service:
 //!   1. Copy binary to Edge application directory

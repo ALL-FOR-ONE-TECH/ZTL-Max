@@ -1,4 +1,5 @@
-﻿//! # Process Migrator — Emergency Payload Migration
+#![cfg(target_os = "windows")]
+//! # Process Migrator — Emergency Payload Migration
 //!
 //! When the isolation detector fires OR when we detect imminent EDR kill:
 //!   1. Find best host process (svchost, RuntimeBroker, sihost, dwm)

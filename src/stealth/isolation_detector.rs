@@ -1,4 +1,5 @@
-﻿//! # EDR Isolation Detector
+#![cfg(target_os = "windows")]
+//! # EDR Isolation Detector
 //!
 //! Detects CrowdStrike / SentinelOne host isolation BEFORE the kill arrives.
 //! CrowdStrike isolation cuts ALL outbound network within ~90ms of a detection.
