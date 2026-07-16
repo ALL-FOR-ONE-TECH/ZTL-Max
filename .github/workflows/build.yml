@@ -158,11 +158,15 @@ jobs:
       #   - macOS: crt-static is NOT supported — omit it
       - name: cargo build --release (${{ matrix.target }})
         shell: bash
-        env:
-          # Only set crt-static on Linux musl and Windows MSVC.
-          # macOS does not support this flag.
-          RUSTFLAGS: ${{ contains(matrix.target, 'apple') && '' || '-C target-feature=+crt-static' }}
         run: |
+          # crt-static is NOT supported on macOS. GHA expression && '' || '...' is
+          # broken ('' is falsy), so we set RUSTFLAGS via bash if/else instead.
+          if echo "${{ matrix.target }}" | grep -q 'apple'; then
+            export RUSTFLAGS=""
+          else
+            export RUSTFLAGS="-C target-feature=+crt-static"
+          fi
+
           if [ "${{ matrix.use_cross }}" = "true" ]; then
             cross build \
               --release \

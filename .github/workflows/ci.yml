@@ -132,13 +132,17 @@ jobs:
           key: ${{ runner.os }}-cargo-build-target-${{ matrix.target }}-${{ hashFiles('**/Cargo.lock') }}
 
       - name: Build Release Binary
+        shell: bash
         run: |
           echo "Building for ${{ matrix.target }}..."
+          # crt-static breaks macOS linker — conditionally set via bash, NOT
+          # GHA expression (empty string '' is falsy in GHA, so && '' || '...' fails)
+          if echo "${{ matrix.target }}" | grep -q 'apple'; then
+            export RUSTFLAGS=""
+          else
+            export RUSTFLAGS="-C target-feature=+crt-static"
+          fi
           cargo build --bin ztl --target ${{ matrix.target }} --release --verbose
-        env:
-          # crt-static: link CRT statically on Linux/Windows.
-          # macOS (apple-darwin) does NOT support this flag — omit it.
-          RUSTFLAGS: ${{ contains(matrix.target, 'apple') && '' || '-C target-feature=+crt-static' }}
 
       - name: Strip binary (Linux/macOS)
         if: runner.os != 'Windows' && matrix.target != 'x86_64-pc-windows-gnu'
