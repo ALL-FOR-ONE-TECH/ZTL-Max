@@ -50,7 +50,7 @@ futures = "0.3"
 futures-util = "0.3.28"
 tokio = { version = "1.0", features = ["full"] }
 tokio-util = { version = "0.7", features = ["io"] }
-reqwest = { version = "0.11.18", features = ["json", "multipart", "blocking", "rustls-tls"] }
+reqwest = { version = "0.11.18", default-features = false, features = ["json", "multipart", "blocking", "rustls-tls"] }
 aes-gcm = "0.10.2"
 rand = "0.8.5"
 rand_chacha = "0.3.1"
@@ -120,7 +120,7 @@ sysinfo = "0.29.4"
 tracing = "0.1"
 tracing-subscriber = "0.3"
 # Telegram bot
-teloxide = { version = "0.12", features = ["macros"] }
+teloxide = { version = "0.12", default-features = false, features = ["macros", "rustls"] }
 screenshots = "0.8.5"
 sys-info = "0.9"
 clap = { version = "4.5", features = ["derive"] }
