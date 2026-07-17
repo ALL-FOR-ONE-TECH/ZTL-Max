@@ -279,7 +279,7 @@ pub fn get_beacon_api_table() -> HashMap<String, usize> {
 extern "C" fn beacon_printf(_callback_type: i32, fmt: *const u8) {
     if !fmt.is_null() {
         unsafe {
-            let c_str = std::ffi::CStr::from_ptr(fmt as *const i8);
+            let c_str = std::ffi::CStr::from_ptr(fmt as *const std::os::raw::c_char);
             if let Ok(s) = c_str.to_str() {
                 if let Ok(mut buf) = BEACON_OUTPUT_BUFFER.lock() {
                     buf.extend_from_slice(s.as_bytes());
@@ -433,7 +433,7 @@ extern "C" fn beacon_cleanup_process(_info: *mut std::ffi::c_void) {
 extern "C" fn to_wide_char(src: *const u8, dst: *mut u16, max: i32) -> i32 {
     unsafe {
         if src.is_null() || dst.is_null() { return 0; }
-        let c_str = std::ffi::CStr::from_ptr(src as *const i8);
+        let c_str = std::ffi::CStr::from_ptr(src as *const std::os::raw::c_char);
         if let Ok(s) = c_str.to_str() {
             let wide: Vec<u16> = s.encode_utf16().chain(std::iter::once(0)).collect();
             let copy_len = wide.len().min(max as usize);
