@@ -254,14 +254,14 @@ pub fn apply_startup_optimizations() {
 }
 
 /// Force the allocator to release free pages back to the OS.
-/// Equivalent to `malloc_trim(0)` on Linux.
+/// Equivalent to `malloc_trim(0)` on Linux (glibc).
 pub fn trim_memory() {
-    #[cfg(target_os = "linux")]
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
     unsafe {
         extern "C" { fn malloc_trim(pad: usize) -> i32; }
         malloc_trim(0);
     }
-    // On Windows, the heap manager handles this automatically
+    // On Windows and Musl/macOS, the heap manager handles this automatically or it is not supported.
 }
 
 // ─── HTTP Handler ─────────────────────────────────────────────────────────────

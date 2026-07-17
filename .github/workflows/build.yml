@@ -167,6 +167,12 @@ jobs:
             export RUSTFLAGS="-C target-feature=+crt-static"
           fi
 
+          # Set up cross-compilation environment variables for native musl build
+          if [[ "${{ matrix.target }}" == "x86_64-unknown-linux-musl" ]]; then
+            export CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=musl-gcc
+            export CC_x86_64_unknown_linux_musl=musl-gcc
+          fi
+
           if [ "${{ matrix.use_cross }}" = "true" ]; then
             cross build \
               --release \
