@@ -211,9 +211,16 @@ pub async fn setup_confirm(
 }
 
 #[get("/api/setup/status")]
-pub async fn setup_status(req: HttpRequest) -> HttpResponse {
+pub async fn setup_status(req: HttpRequest, data: web::Data<SetupState>) -> HttpResponse {
     if !is_localhost(&req) { return localhost_deny(); }
-    HttpResponse::Ok().json(serde_json::json!({"paired": is_paired()}))
+    let state = &data.pairing;
+    // Returns paired status + credentials so Commander can auto-fill on first-run.
+    // This endpoint is localhost-only — safe to expose runtime_token here.
+    HttpResponse::Ok().json(serde_json::json!({
+        "paired":    state.paired,
+        "token":     state.runtime_token,
+        "device_id": state.device_id,
+    }))
 }
 
 // ── Telegram Restart Notify ───────────────────────────────────────────────────
