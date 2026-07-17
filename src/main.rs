@@ -521,6 +521,25 @@ async fn main() -> std::io::Result<()> {
     let share_state = web::Data::from(crate::file_operations::file_control::get_global_share_state());
     let room_map_data = web::Data::new(room_map.clone());
 
+    // ── First-run pairing state ─────────────────────────────────────────────
+    let pairing_state = integrations::setup::load_or_create_state();
+    let local_url = format!("http://127.0.0.1:{}", actual_port);
+    let setup_state = web::Data::new(integrations::setup::SetupState {
+        pairing: pairing_state.clone(),
+        local_url: local_url.clone(),
+    });
+    if !pairing_state.paired {
+        // Print prominently — visible even when #[windows_subsystem = "windows"]
+        eprintln!("\n┌─────────────────────────────────────────────────┐");
+        eprintln!("│  ZTL FIRST-RUN SETUP                            │");
+        eprintln!("│  Open in browser: {}/setup  │", local_url);
+        eprintln!("│  Scan QR with ZTL Commander to pair             │");
+        eprintln!("└─────────────────────────────────────────────────┘\n");
+        info!("[SETUP] Not paired — QR available at {}/setup", local_url);
+    } else {
+        info!("[SETUP] Already paired — skipping first-run setup");
+    }
+
     // Check for incomplete duress wipe from previous session (FIX 2.3)
     crate::security::duress::check_and_complete_pending_wipe();
 
@@ -691,6 +710,7 @@ function storeRedirect(tok, conv_id, url) {
     }
 
 
+    let setup_state_clone = setup_state.clone();
     let server = HttpServer::new(move || {
         App::new()
             .app_data(web::Data::new(config_clone.clone()))
@@ -699,6 +719,7 @@ function storeRedirect(tok, conv_id, url) {
             .app_data(share_state_clone.clone())
             .app_data(room_map_data.clone())
             .app_data(emergency_controls_data.clone())
+            .app_data(setup_state_clone.clone())
             .wrap(middleware::Logger::default())
             .wrap(middleware::DefaultHeaders::new()
                 .add(("X-Frame-Options", "SAMEORIGIN"))
@@ -708,6 +729,11 @@ function storeRedirect(tok, conv_id, url) {
                 // geolocation: blocked
                 .add(("Permissions-Policy", "camera=(self), microphone=(self), display-capture=(self), geolocation=()"))
             )
+            // ── First-run pairing routes (localhost-only) ──────────────────
+            .service(integrations::setup::setup_page)
+            .service(integrations::setup::setup_qr_svg)
+            .service(integrations::setup::setup_confirm)
+            .service(integrations::setup::setup_status)
             .service(
                 web::resource("/login")
                     .route(web::get().to(login_page))
@@ -829,7 +855,13 @@ function storeRedirect(tok, conv_id, url) {
                         info!(" Tunnel established: {}", public_url);
                         info!("   Provider: {}", tunnel_manager.get_current_provider().await);
                         // Store the tunnel URL globally so /api/tunnel-url can serve it
-                        set_tunnel_url(public_url).await;
+                        set_tunnel_url(public_url.clone()).await;
+                        // ── Telegram restart notify (only when already paired) ──
+                        if integrations::setup::is_paired() {
+                            integrations::setup::send_telegram_online_notify(
+                                &public_url, &config_clone
+                            ).await;
+                        }
                     }
                     Err(e) => {
                         error!(" All tunnel providers failed: {}", e);

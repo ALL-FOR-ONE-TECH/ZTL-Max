@@ -11,3 +11,4 @@ pub mod telegram_bot;
 pub mod ngrok;
 pub mod notification;
 pub mod custom_c2;
+pub mod setup;
