@@ -185,9 +185,13 @@ async fn login_handler(
             let session_token = create_session().await;
             let mut cookie = Cookie::new("ztl_session", session_token);
             cookie.set_path("/");
-            cookie.set_http_only(true);       // V13: JS cannot access this cookie
-            cookie.set_same_site(SameSite::Strict); // V13: CSRF protection
-            cookie.set_secure(true);          // V13: HTTPS-only transmission
+            cookie.set_http_only(true);       // JS cannot access this cookie
+            cookie.set_same_site(SameSite::Strict); // CSRF protection
+            // BUG FIX #1: Only mark Secure when running over TLS.
+            // On Linux with plain HTTP (no tunnel), set_secure(true) causes the
+            // browser to NEVER send the cookie back → infinite redirect to /login.
+            let is_tls = std::env::var("ZTL_TLS").is_ok();
+            cookie.set_secure(is_tls);
             // 1-hour session window (matches SESSION_TTL in authentication.rs)
             let expiry = actix_web::cookie::time::OffsetDateTime::now_utc()
                 + actix_web::cookie::time::Duration::hours(1);
@@ -209,7 +213,8 @@ async fn login_handler(
             cookie.set_path("/");
             cookie.set_http_only(true);
             cookie.set_same_site(SameSite::Strict);
-            cookie.set_secure(true);
+            let is_tls_duress = std::env::var("ZTL_TLS").is_ok();
+            cookie.set_secure(is_tls_duress); // BUG FIX #1: only Secure over TLS
             let expiry = actix_web::cookie::time::OffsetDateTime::now_utc()
                 + actix_web::cookie::time::Duration::hours(1);
             cookie.set_expires(expiry);

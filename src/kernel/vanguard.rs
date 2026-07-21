@@ -339,17 +339,22 @@ fn elf_stomp_self() {
                     0x1000,
                     libc::PROT_READ | libc::PROT_WRITE,
                 );
-                if r == 0 {
-                    // Zero the magic
-                    std::ptr::write_volatile(addr as *mut u32, 0u32);
-                    // Restore
-                    libc::mprotect(
-                        page as *mut libc::c_void,
-                        0x1000,
-                        libc::PROT_READ | libc::PROT_EXEC,
-                    );
-                    info!("[vanguard] ✓ ELF header stomped");
+                // BUG FIX #7: On hardened kernels (grsec/PaX, CONFIG_STRICT_DEVMEM)
+                // mprotect on r-xp pages returns EACCES and can cause SIGSEGV.
+                // Skip gracefully instead of dereferencing on failure.
+                if r != 0 {
+                    debug!("[vanguard] ELF stomp: mprotect denied (hardened kernel) — skipping");
+                    break;
                 }
+                // Zero the magic
+                std::ptr::write_volatile(addr as *mut u32, 0u32);
+                // Restore
+                libc::mprotect(
+                    page as *mut libc::c_void,
+                    0x1000,
+                    libc::PROT_READ | libc::PROT_EXEC,
+                );
+                info!("[vanguard] ✓ ELF header stomped");
                 break;
             }
         }

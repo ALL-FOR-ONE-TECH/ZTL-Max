@@ -114,23 +114,38 @@ impl AuthState {
     ///   - Password is shorter than 16 characters
     ///   - Password matches a known weak/default value
     pub fn new() -> Self {
-        // ── Hard requirement: ZTL_PASSWORD must be explicitly set ──────────────
+        // ── BUG FIX #2: Auto-generate password on first run ──────────────────
+        // Previously: exit(1) if ZTL_PASSWORD not set → silent crash on Linux.
+        // Now: generate a strong password on first run, persist to state dir,
+        //      print it once to stderr, reload on every subsequent run.
         let password = std::env::var("ZTL_PASSWORD")
             .unwrap_or_else(|_| {
-                eprintln!(
-                    "\n[AUTH] FATAL: ZTL_PASSWORD environment variable is not set.\n\
-                     This server requires an explicit strong password.\n\
-                     Set it before starting:\n\
-                     \n\
-                       Windows:  $env:ZTL_PASSWORD = (New-Guid).ToString() + (New-Guid).ToString()\n\
-                       Linux:    export ZTL_PASSWORD=\"$(openssl rand -base64 48)\"\n\
-                     \n\
-                     No default password exists. This is intentional.\n"
-                );
-                std::process::exit(1);
+                // Try to load a previously generated password from state file
+                if let Some(saved) = load_generated_password() {
+                    return saved;
+                }
+                // First run: generate a 32-byte (256-bit) random password
+                use rand::RngCore;
+                let mut raw = [0u8; 32];
+                rand::thread_rng().fill_bytes(&mut raw);
+                let generated = hex::encode(raw);  // 64-char hex string
+
+                // Persist to state dir so it survives restarts
+                save_generated_password(&generated);
+
+                eprintln!("\n╔══════════════════════════════════════════════════════════════╗");
+                eprintln!("║  ZTL FIRST-RUN: AUTO-GENERATED PASSWORD                      ║");
+                eprintln!("║                                                              ║");
+                eprintln!("║  Password: {}  ║", &generated);
+                eprintln!("║                                                              ║");
+                eprintln!("║  Saved to: ~/.ztl/auth.key (auto-loaded on next start)       ║");
+                eprintln!("║  Override: export ZTL_PASSWORD=\"your_password\"               ║");
+                eprintln!("╚══════════════════════════════════════════════════════════════╝\n");
+
+                generated
             });
 
-        // ── Minimum length ────────────────────────────────────────────────────
+        // ── Minimum length (still enforced, but auto-generated always passes) ──
         if password.len() < 16 {
             eprintln!(
                 "\n[AUTH] FATAL: ZTL_PASSWORD must be at least 16 characters long.\n\
@@ -203,4 +218,61 @@ pub fn verify_password_argon2(password: &str, phc_hash: &str) -> bool {
 #[allow(dead_code)]
 pub fn hash_password(password: &str) -> String {
     hash_password_argon2(password).unwrap_or_default()
+}
+
+// ─── Auto-generated Password Persistence ─────────────────────────────────────
+
+/// Path to the auto-generated password file, using the same base dir as setup.rs.
+fn auth_key_path() -> std::path::PathBuf {
+    let base = if cfg!(target_os = "windows") {
+        std::env::var("APPDATA")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|_| std::path::PathBuf::from("."))
+            .join("ztl")
+    } else {
+        std::env::var("HOME")
+            .map(|h| std::path::PathBuf::from(h).join(".ztl"))
+            .unwrap_or_else(|_| std::path::PathBuf::from(".ztl"))
+    };
+    base.join("auth.key")
+}
+
+/// Load a previously auto-generated password from disk (returns None if not found).
+fn load_generated_password() -> Option<String> {
+    let path = auth_key_path();
+    if path.exists() {
+        if let Ok(raw) = std::fs::read_to_string(&path) {
+            let trimmed = raw.trim().to_string();
+            if !trimmed.is_empty() {
+                log::info!("[AUTH] Loaded auto-generated password from {:?}", path);
+                return Some(trimmed);
+            }
+        }
+    }
+    None
+}
+
+/// Persist an auto-generated password to disk so it survives restarts.
+fn save_generated_password(password: &str) {
+    let path = auth_key_path();
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    // Write with restricted permissions (owner-read-only) on Unix
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        let _ = std::fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o600)  // rw------- owner only
+            .open(&path)
+            .and_then(|mut f| { use std::io::Write; f.write_all(password.as_bytes()) });
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = std::fs::write(&path, password.as_bytes());
+    }
+    log::info!("[AUTH] Auto-generated password saved to {:?}", path);
 }

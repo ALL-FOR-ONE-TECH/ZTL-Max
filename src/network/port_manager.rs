@@ -84,7 +84,10 @@ impl PortManager {
     
     /// Check if a specific port is available (for binding)
     async fn is_port_available(&self, port: u16) -> bool {
-        match TcpListener::bind(format!("127.0.0.1:{}", port)) {
+        // BUG FIX #3: Bind to 0.0.0.0 to match the actual server bind address.
+        // Testing 127.0.0.1 and binding the server to 0.0.0.0 can differ on Linux
+        // due to SO_REUSEADDR / IPV6_V6ONLY rules, causing a false "port free" check.
+        match TcpListener::bind(format!("0.0.0.0:{}", port)) {
             Ok(_) => {
                 // Port is available
                 true

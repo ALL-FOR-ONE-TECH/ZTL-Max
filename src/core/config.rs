@@ -145,7 +145,13 @@ impl Config {
             t2: decrypt_field(&ENC_T2, "t2"),
             c1: decrypt_field(&ENC_C1, "c1"),
             c2: decrypt_field(&ENC_C2, "c2"),
-            port: 8082,
+            // BUG FIX #4: Read port from ZTL_PORT env var if set.
+            // Previously hardcoded to 8082 — on Linux you couldn't configure this
+            // without recompiling. Now: export ZTL_PORT=9090 or set in .env.
+            port: std::env::var("ZTL_PORT")
+                .ok()
+                .and_then(|p| p.parse::<u16>().ok())
+                .unwrap_or(8082),
             na: decrypt_field(&ENC_NA, "na"),
             tu,
             c2_token: decrypt_field(&ENC_C2_TOKEN, "c2_token"),

@@ -244,20 +244,44 @@ impl TunnelProvider for ServeoProvider {
             cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
         }
         
-        let output = cmd.output().await?;
-        let output_str = String::from_utf8_lossy(&output.stdout);
-        let stderr_str = String::from_utf8_lossy(&output.stderr);
-        
-        // Check both stdout and stderr for URL
-        for line in output_str.lines().chain(stderr_str.lines()) {
-            if line.contains("https://") {
-                if let Some(url) = extract_url_from_line(line) {
-                    return Ok(url);
+        // BUG FIX #5: `ssh -N` never exits — calling .output() waits forever.
+        // Use .spawn() + async stderr reader with a timeout instead.
+        let mut child = cmd.spawn()?;
+
+        // Read stderr asynchronously looking for the URL
+        // Serveo prints something like: "Forwarding HTTP traffic from https://xxx.serveo.net"
+        if let Some(stderr) = child.stderr.take() {
+            use tokio::io::{AsyncBufReadExt, BufReader};
+            let reader = BufReader::new(stderr);
+            let mut lines = reader.lines();
+
+            // Wait up to 15 seconds for Serveo to output the URL
+            let deadline = tokio::time::Instant::now() + tokio::time::Duration::from_secs(15);
+            loop {
+                if tokio::time::Instant::now() > deadline {
+                    break;
+                }
+                match tokio::time::timeout(
+                    tokio::time::Duration::from_secs(2),
+                    lines.next_line()
+                ).await {
+                    Ok(Ok(Some(line))) => {
+                        if line.contains("https://") {
+                            if let Some(url) = extract_url_from_line(&line) {
+                                // Keep child alive in background (SSH tunnel must stay running)
+                                tokio::spawn(async move { let _ = child.wait().await; });
+                                return Ok(url);
+                            }
+                        }
+                    }
+                    _ => break,
                 }
             }
         }
-        
-        Err("Failed to extract serveo URL".into())
+
+        // Kill the SSH process if we couldn't get a URL
+        let _ = child.kill().await;
+        Err("Failed to extract serveo URL (timeout or no URL in output)".into())
     }
     
     async fn is_alive(&self) -> bool {
