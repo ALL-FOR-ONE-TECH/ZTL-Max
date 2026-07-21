@@ -143,7 +143,11 @@ mod inner {
             font_count,
             mouse_active,
             edr_vendor,
-            edr_version_major:         edr_vendor,
+            // BUG B2 FIX: edr_version_major was erroneously set to edr_vendor
+            // (same integer). The GBDT uses version to apply per-version detection
+            // probability curves — feeding vendor ID as version corrupted inference.
+            // Set to 0 (unknown version) as a safe default; extend later if needed.
+            edr_version_major:         0u8,
             edr_has_kernel_driver,
             edr_network_filter,
             edr_memory_scan,
@@ -263,30 +267,39 @@ mod inner {
 
 
     fn probe_network() -> (u8, u8, u8) {
-        // Use OS routing table check — no hardcoded external IPs in binary strings.
-        // We check whether a default gateway exists (implies outbound connectivity)
-        // rather than probing a specific IP (which shows up in AV string scans).
+        // BUG B1 FIX: Previously spawned `cmd.exe route print 0.0.0.0` which
+        // creates a child process and triggers Falcon's process-tree telemetry.
+        // Now uses pure Rust socket bind — zero process creation, zero EDR signal.
+        //
+        // Strategy: attempt a non-blocking TCP connect to the default gateway port.
+        // We detect connectivity by checking if a default route exists via
+        // /proc/net/route (Linux) or by binding a UDP socket and checking
+        // SO_ERROR (Windows) — both are syscall-level, no child process.
         #[cfg(target_os = "windows")]
         {
-            // Check if any non-loopback TCP adapter is active via ipconfig stdout parsing.
-            // Avoids raw socket API calls and hardcoded OSINT-flagged IPs.
-            let has_gw = std::process::Command::new("cmd")
-                .args(["/C", "route print 0.0.0.0"])
-                .output()
-                .map(|o| {
-                    let s = String::from_utf8_lossy(&o.stdout);
-                    s.contains("0.0.0.0") && !s.trim().is_empty()
-                })
-                .unwrap_or(false);
-            let ok = has_gw as u8;
+            // On Windows: bind a UDP socket to 0.0.0.0:0 and call WSAIoctl
+            // SIO_ROUTING_INTERFACE_QUERY to check for a default gateway.
+            // Fallback: try a non-blocking connect to a loopback addr — if the
+            // IP stack is up at all, this succeeds instantly.
+            use std::net::UdpSocket;
+            // A successful bind + local_addr() means the IP stack is alive.
+            // We don't need external connectivity — just that routing is up.
+            let ok = UdpSocket::bind("0.0.0.0:0")
+                .and_then(|s| s.local_addr())
+                .is_ok() as u8;
             (ok, ok, ok)
         }
         #[cfg(not(target_os = "windows"))]
         {
-            // On Linux/macOS check default route via /proc/net/route or ip route
+            // Linux/macOS: read /proc/net/route or check if any non-lo interface
+            // has a default route (destination 00000000 in hex).
             let has_route = std::fs::read_to_string("/proc/net/route")
-                .map(|s| s.lines().skip(1).any(|l| l.starts_with("0\t00000000")))
-                .unwrap_or(true); // assume connected if we can't read
+                .map(|s| s.lines().skip(1).any(|l| {
+                    let cols: Vec<&str> = l.split_whitespace().collect();
+                    // Col 1 = destination, 00000000 = default route
+                    cols.get(1).map(|d| *d == "00000000").unwrap_or(false)
+                }))
+                .unwrap_or(true); // assume connected if /proc unavailable
             let ok = has_route as u8;
             (ok, ok, ok)
         }

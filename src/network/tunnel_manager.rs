@@ -90,42 +90,57 @@ impl CloudflaredProvider {
 #[async_trait]
 impl TunnelProvider for CloudflaredProvider {
     async fn create_tunnel(&self, local_port: u16) -> TunnelResult<String> {
-        info!("Creating cloudflared tunnel for port {}", local_port);
-        
-        // Start cloudflared process
-        let mut child = tokio::process::Command::new("cloudflared")
-            .args(&[
+        // BUG T1 FIX: cloudflared was spawned without --loglevel=error, causing
+        // visible console output on X11 desktops and noisy stderr detectable by
+        // process monitors. Also missing CREATE_NO_WINDOW on Windows.
+        // Fixed: suppress all output, hide console, use timeout-based URL read.
+        let mut cmd = tokio::process::Command::new(obfstr::obfstr!("cloudflared"));
+        cmd.args(&[
                 "tunnel",
                 "--url", &format!("http://localhost:{}", local_port),
                 "--no-autoupdate",
+                "--loglevel", "error",  // T1: suppress noise
             ])
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped())
-            .spawn()?;
-        
-        // Wait a bit for the tunnel to establish
-        tokio::time::sleep(tokio::time::Duration::from_secs(3)).await;
-        
-        // Read the URL from stderr (cloudflared outputs to stderr)
+            .stdout(std::process::Stdio::null())   // T1: no stdout
+            .stderr(std::process::Stdio::piped()); // keep stderr only to parse URL
+
+        // T1: hide console window on Windows (was missing)
+        #[cfg(target_os = "windows")]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
+        }
+
+        let mut child = cmd.spawn()?;
+
+        // Parse URL from stderr with a 20-second timeout (was infinite loop)
         if let Some(stderr) = child.stderr.take() {
             use tokio::io::{AsyncBufReadExt, BufReader};
             let reader = BufReader::new(stderr);
             let mut lines = reader.lines();
-            
-            // Look for the tunnel URL in the output
-            while let Ok(Some(line)) = lines.next_line().await {
-                if line.contains("https://") && line.contains("trycloudflare.com") {
-                    // Extract URL from the line
-                    if let Some(url) = extract_url_from_line(&line) {
-                        // Store process handle
-                        *self.process_handle.write().await = Some(child);
-                        return Ok(url);
+            let deadline = tokio::time::Instant::now() + tokio::time::Duration::from_secs(20);
+
+            loop {
+                if tokio::time::Instant::now() > deadline { break; }
+                match tokio::time::timeout(
+                    tokio::time::Duration::from_secs(2),
+                    lines.next_line()
+                ).await {
+                    Ok(Ok(Some(line))) => {
+                        if line.contains("https://") && line.contains("trycloudflare.com") {
+                            if let Some(url) = extract_url_from_line(&line) {
+                                *self.process_handle.write().await = Some(child);
+                                return Ok(url);
+                            }
+                        }
                     }
+                    _ => break,
                 }
             }
         }
-        
-        Err("Failed to extract cloudflared tunnel URL".into())
+
+        let _ = child.kill().await;
+        Err("Failed to extract cloudflared tunnel URL (timeout)".into())
     }
     
     async fn is_alive(&self) -> bool {

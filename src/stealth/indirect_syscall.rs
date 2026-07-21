@@ -294,6 +294,34 @@ impl IndirectSyscallManager {
     }
 }
 
+// ── Module-level helpers ──────────────────────────────────────────────────────
+
+/// Count how many canonical NT stub preambles (4C 8B D1 B8) exist between
+/// `from` and `to` in memory. Used by Halo's Gate to determine the exact SSN
+/// delta without assuming a fixed stub size. Bug S1 fix.
+#[cfg(target_os = "windows")]
+unsafe fn count_stubs_between(from: usize, to: usize) -> usize {
+    let (lo, hi) = if from < to { (from, to) } else { (to, from) };
+    let len = hi.saturating_sub(lo);
+    if len == 0 || len > 4096 { return 1; } // safety cap
+    let bytes = std::slice::from_raw_parts(lo as *const u8, len);
+    let mut count = 0usize;
+    let mut i = 0;
+    while i + 3 < bytes.len() {
+        // Pattern: mov r10,rcx (4C 8B D1) followed by mov eax,SSN (B8)
+        if bytes[i] == 0x4C && bytes[i+1] == 0x8B && bytes[i+2] == 0xD1 && bytes[i+3] == 0xB8 {
+            count += 1;
+            i += 4; // skip past the preamble
+        } else {
+            i += 1;
+        }
+    }
+    count.max(1) // at least 1 to avoid divide-by-zero in caller
+}
+
+#[cfg(not(target_os = "windows"))]
+fn count_stubs_between(_from: usize, _to: usize) -> usize { 1 }
+
 /// Global syscall manager instance (thread-safe via Mutex)
 static SYSCALL_MANAGER: std::sync::Mutex<Option<IndirectSyscallManager>> = std::sync::Mutex::new(None);
 
