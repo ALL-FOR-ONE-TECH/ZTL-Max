@@ -15,7 +15,6 @@ use tokio::sync::RwLock;
 use uuid::Uuid;
 
 pub mod chat_coder;
-pub mod web_push;
 
 // ─── Templates ───────────────────────────────────────────────────────────────
 
@@ -44,9 +43,9 @@ pub struct SavedInvite {
     pub created_at: String,
     #[serde(default)]
     pub notify_channel: Option<String>,
-    /// Web Push subscription JSON stored when guest opts in
-    #[serde(default)]
-    pub push_subscription: Option<web_push::PushSubscription>,
+    /// Web Push subscription (ignored — push notifications removed)
+    #[serde(default, skip_serializing)]
+    pub push_subscription: Option<serde_json::Value>,
 }
 
 /// Saved conversation metadata (title, auto-password, type)
@@ -263,41 +262,11 @@ pub async fn republish_all_invite_tokens(new_tunnel_url: &str) {
     let store = load_store();
     let client = reqwest::Client::new();
     let config = crate::core::config::Config::new();
-    let vapid = web_push::get_or_init_vapid();
-
-    // PERF-1 FIX: spawn all Web Push sends concurrently
-    let mut push_tasks = Vec::new();
 
     for invite in &store.invites {
         let direct_url = format!("{}/chat/join?tok={}&conv={}", new_tunnel_url, invite.token, invite.conv_id);
 
-        // ── Web Push (concurrent) ──
-        let push_subs = web_push::get_subscriptions(&invite.token);
-        for sub in push_subs {
-            let payload = serde_json::json!({
-                "title": "ZTL Chat Reconnected 🔄",
-                "body": format!("Tap to rejoin your chat with {}", invite.display_name),
-                "url": direct_url.clone(),
-                "conv_id": invite.conv_id.clone(),
-                "tok": invite.token.clone(),
-            }).to_string();
-            let token_clone = invite.token.clone();
-            let endpoint_clone = sub.endpoint.clone();
-            push_tasks.push(tokio::spawn(async move {
-                let result = web_push::send_web_push(&sub, &payload, vapid).await;
-                // BUG-2 FIX: auto-remove expired subscriptions
-                if let Err(ref e) = result {
-                    if e.to_string() == "EXPIRED" {
-                        web_push::remove_subscription(&token_clone, &endpoint_clone);
-                    } else {
-                        log::warn!("WebPush failed for {}: {}", &token_clone, e);
-                    }
-                }
-                result
-            }));
-        }
-
-        // ── Legacy channels (telegram / webhook if configured) ──
+        // ── Telegram / webhook notify channels ──
         if let Some(ref channel) = invite.notify_channel {
             let tg_message = format!("🔄 ZTL Chat Link Update for {}:\n{}", invite.display_name, direct_url);
             if channel == "telegram:c1" {
@@ -323,11 +292,7 @@ pub async fn republish_all_invite_tokens(new_tunnel_url: &str) {
         }
     }
 
-    // Wait for all push tasks to finish
-    for task in push_tasks {
-        let _ = task.await;
-    }
-    log::info!("republish_all_invite_tokens: all {} pushes completed", store.invites.len());
+    log::info!("republish_all_invite_tokens: all {} notifications processed", store.invites.len());
 }
 
 async fn send_telegram_direct(chat_id: &str, token: &str, text: &str, client: &reqwest::Client) -> Result<(), anyhow::Error> {
@@ -1016,50 +981,7 @@ pub async fn presence_api(
         .body(serde_json::to_string(&entries).unwrap_or_else(|_| "[]".to_string()))
 }
 
-// ─── API: VAPID public key (served to browser for push subscription) ──────────
-
-#[derive(Serialize)]
-struct VapidKeyResponse {
-    public_key: String,
-}
-
-/// GET /api/chat/vapid-public-key
-/// Returns the VAPID public key (base64url-no-pad) so the browser can
-/// call pushManager.subscribe({ applicationServerKey: ... })
-#[get("/api/chat/vapid-public-key")]
-pub async fn vapid_public_key_api() -> impl Responder {
-    let vapid = web_push::get_or_init_vapid();
-    HttpResponse::Ok()
-        .content_type("application/json")
-        .body(serde_json::to_string(&VapidKeyResponse {
-            public_key: vapid.public_key_b64.clone(),
-        }).unwrap())
-}
-
-// ─── API: Guest registers push subscription ───────────────────────────────────
-
-#[derive(Deserialize)]
-pub struct PushSubscribeQuery {
-    pub tok: String,
-}
-
-/// POST /api/chat/push-subscribe?tok=<invite_token>
-/// Body: browser PushSubscription JSON { endpoint, keys: { p256dh, auth } }
-/// Saves the subscription so that when ngrok restarts, we can push a new URL.
-#[post("/api/chat/push-subscribe")]
-pub async fn push_subscribe_api(
-    query: web::Query<PushSubscribeQuery>,
-    body: web::Json<web_push::PushSubscription>,
-) -> impl Responder {
-    let state = get_messenger_state();
-    // Validate the token exists
-    if state.validate_token(&query.tok).await.is_none() {
-        return HttpResponse::Forbidden().body("Invalid invite token");
-    }
-    web_push::save_subscription(&query.tok, body.into_inner());
-    log::info!("WebPush: saved subscription for token {}", &query.tok);
-    HttpResponse::Ok().body("Subscribed")
-}
+// (Web Push / VAPID removed — browser push notifications disabled)
 
 // ─── API: Rename conversation (host only) ────────────────────────────────────
 

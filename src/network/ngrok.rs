@@ -84,13 +84,21 @@ pub async fn setup_ngrok_tunnel(port: u16) -> String {
     let local_url = format!("http://localhost:{}", port);
     info!("Creating tunnel to {}", local_url);
     
+    let parsed_url = match Url::parse(&local_url) {
+        Ok(u) => u,
+        Err(e) => {
+            error!("Failed to parse tunnel URL '{}': {}", local_url, e);
+            return Err(format!("Invalid tunnel URL: {}", e));
+        }
+    };
+    
     // Use HTTP endpoint with forwarding to our local port
     let listener_result = session
         .http_endpoint()
-        .forwards_to(Url::parse(&local_url).unwrap())
+        .forwards_to(parsed_url.clone())
         .metadata("ztl-file-server")
         .request_header("ngrok-skip-browser-warning", "true")
-        .listen_and_forward(Url::parse(&local_url).unwrap())
+        .listen_and_forward(parsed_url)
         .await;
     
     // Handle result

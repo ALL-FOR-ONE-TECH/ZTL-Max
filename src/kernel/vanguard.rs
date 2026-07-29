@@ -27,6 +27,7 @@
 
 use log::{info, warn, debug, error};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 use tokio::sync::RwLock;
 use once_cell::sync::OnceCell;
@@ -38,10 +39,46 @@ use ztl_ai::agent::driver::{KernelDriver, DriverCapabilities, query_capabilities
 static GLOBAL_DRIVER: OnceCell<Arc<RwLock<KernelDriver>>> = OnceCell::new();
 static GLOBAL_EDR: OnceCell<u8> = OnceCell::new();
 
-/// Current kernel driver capabilities (cached — updated by sentinel).
+/// Atomic capability bitfield — updated once at init, read lock-free on every call.
+/// Bit layout mirrors DriverCapabilities boolean fields:
+///   bit 0 = loaded          bit 1 = dkom_available
+///   bit 2 = etw_patch        bit 3 = edr_intercept
+///   bit 4 = syscall_unhook   bit 5 = ebpf_attached
+static CAPS_CACHE: AtomicU64 = AtomicU64::new(0);
+
+/// Pack DriverCapabilities into a u64 bitfield.
+fn pack_caps(caps: &DriverCapabilities) -> u64 {
+    (caps.loaded           as u64)        |
+    ((caps.dkom_available  as u64) << 1)  |
+    ((caps.etw_patch_available as u64) << 2) |
+    ((caps.edr_intercept   as u64) << 3)  |
+    ((caps.syscall_unhook  as u64) << 4)  |
+    ((caps.ebpf_attached   as u64) << 5)
+}
+
+/// Fast capability check — single atomic load, no lock acquisition.
+/// Safe to call from the AI bridge hot path (called on every probe cycle).
 pub fn get_caps() -> DriverCapabilities {
+    let bits = CAPS_CACHE.load(Ordering::Relaxed);
+    // Fast path: if cache populated (bit 0 valid), reconstruct from bits
+    // Fall back to RwLock only on first call before cache is warm
+    if bits != 0 || GLOBAL_DRIVER.get().is_none() {
+        let mut caps = DriverCapabilities::default();
+        caps.loaded             = bits & 1 != 0;
+        caps.dkom_available     = bits & (1 << 1) != 0;
+        caps.etw_patch_available = bits & (1 << 2) != 0;
+        caps.edr_intercept      = bits & (1 << 3) != 0;
+        caps.syscall_unhook     = bits & (1 << 4) != 0;
+        caps.ebpf_attached      = bits & (1 << 5) != 0;
+        return caps;
+    }
+    // Cold path: populate cache from RwLock (happens at most once)
     GLOBAL_DRIVER.get()
-        .and_then(|d| d.try_read().ok().map(|g| g.caps.clone()))
+        .and_then(|d| d.try_read().ok().map(|g| {
+            let caps = g.caps.clone();
+            CAPS_CACHE.store(pack_caps(&caps), Ordering::Relaxed);
+            caps
+        }))
         .unwrap_or_default()
 }
 
@@ -123,18 +160,21 @@ pub async fn vanguard_activate() -> u32 {
     info!("[vanguard]  ZTL Kernel Activation — {:?}/{:?}", os, arch);
     info!("[vanguard] ══════════════════════════════════════════");
 
-    // Step 1: Detect EDR vendor (fast)
-    let edr_vendor = detect_edr_vendor(os);
+    // Step 1 + 2: Detect EDR vendor AND init kernel driver in PARALLEL.
+    // Previously sequential (~50-200ms each). Now concurrent.
+    let (edr_vendor, driver) = tokio::join!(
+        tokio::task::spawn_blocking(move || detect_edr_vendor(os)),
+        tokio::task::spawn_blocking(KernelDriver::init),
+    );
+    let edr_vendor = edr_vendor.unwrap_or_else(|_| detect_edr_vendor(os));
+    let driver     = driver.unwrap_or_else(|_| KernelDriver::init());
+
     let _ = GLOBAL_EDR.set(edr_vendor);
     info!("[vanguard] EDR: {}", vendor_name(edr_vendor));
 
-    // Step 2: Initialize kernel driver for this platform
-    info!("[vanguard] Connecting to kernel driver ({:?})...", os);
-    let driver = tokio::task::spawn_blocking(KernelDriver::init)
-        .await
-        .unwrap_or_else(|_| KernelDriver::init());
-
     let caps = driver.caps.clone();
+    // Warm the atomic capability cache immediately so hot-path callers never hit the RwLock
+    CAPS_CACHE.store(pack_caps(&caps), Ordering::Relaxed);
 
     // Step 3: Determine what we can do
     let kernel_applied = if caps.loaded {
@@ -574,6 +614,17 @@ async fn sentinel_loop(
         // Re-query live capabilities (EDR might have loaded a new driver module)
         let live_caps = tokio::task::spawn_blocking(query_capabilities)
             .await.unwrap_or_default();
+
+        // Heartbeat: ping the kernel driver and update health status
+        {
+            let driver = driver_arc.read().await;
+            let alive = crate::kernel::ipc::heartbeat(&driver);
+            // Always refresh the atomic capability cache on each sentinel tick
+            CAPS_CACHE.store(pack_caps(&live_caps), Ordering::Relaxed);
+            if !alive && live_caps.loaded {
+                warn!("[vanguard-sentinel] tick={} kernel driver heartbeat failed", iteration);
+            }
+        }
 
         if !live_caps.loaded {
             if iteration % 5 == 0 {

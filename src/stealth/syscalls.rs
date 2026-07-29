@@ -105,7 +105,10 @@ pub fn is_syscalls_available() -> bool {
         use std::ffi::CString;
         
         unsafe {
-            let ntdll = CString::new(obfstr::obfstr!("ntdll.dll").to_string()).unwrap();
+            let ntdll = match CString::new(obfstr::obfstr!("ntdll.dll").to_string()) {
+                Ok(s) => s,
+                Err(_) => return false,
+            };
             let handle = GetModuleHandleA(ntdll.as_ptr());
             !handle.is_null()
         }

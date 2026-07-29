@@ -118,8 +118,14 @@ fn nt_enumerate_processes() -> Vec<ProcessEntry> {
     const SystemProcessInformation: u32 = 5;
 
     // Get NtQuerySystemInformation via GetProcAddress (not import table — avoids hooking)
-    let ntdll = CString::new("ntdll.dll").unwrap();
-    let fn_name = CString::new("NtQuerySystemInformation").unwrap();
+    let ntdll = match CString::new("ntdll.dll") {
+        Ok(s) => s,
+        Err(_) => return vec![],
+    };
+    let fn_name = match CString::new("NtQuerySystemInformation") {
+        Ok(s) => s,
+        Err(_) => return vec![],
+    };
 
     unsafe {
         let h = GetModuleHandleA(ntdll.as_ptr());

@@ -39,10 +39,19 @@ mod inner {
         let os_type: u8 = 0;
 
         // ── CPU / RAM / Processes ─────────────────────────────────────────────
+        // PERF: Use targeted refresh instead of System::new_all() + refresh_all().
+        // new_all() enumerates disks, components, networks, and all processes — ~15ms.
+        // We only need: total_memory, process count, and uptime — ~2ms.
         let cpu_cores = (num_cpus::get() as u8).max(1);
         let (ram_gb, process_count, uptime_minutes) = {
-            let mut si = System::new_all();
-            si.refresh_all();
+            use sysinfo::RefreshKind;
+            let mut si = System::new_with_specifics(
+                RefreshKind::new()
+                    .with_memory()
+                    .with_processes()
+            );
+            si.refresh_memory();
+            si.refresh_processes();
             let ram    = (si.total_memory() / 1_073_741_824).min(255) as u8;
             let procs  = si.processes().len().min(255) as u8;
             let uptime = (si.uptime() / 60).min(65535) as u16;

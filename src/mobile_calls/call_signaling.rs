@@ -151,7 +151,9 @@ pub async fn ws_call_handler(
             return;
         }
 
-        let my_slot = my_slot.unwrap();
+        // SAFETY: my_slot is always Some here — the is_none() guard at line 150
+        // returns early before reaching this point. Use expect with context.
+        let my_slot = my_slot.expect("my_slot invariant violated — should have returned above");
 
         // Process message stream after authentication
         let mut rx = rx;

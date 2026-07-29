@@ -1,4 +1,8 @@
-#![allow(dead_code, unused_imports)]
+// Dead-code and unused-import lint suppression:
+// - This module is used only on Windows (init_watchdog called from vanguard.rs).
+// - On non-Windows targets the entire module body is conditional on #[cfg(target_os="windows")].
+// - The blanket allow is intentional here: unused items only appear on non-Windows hosts.
+#![cfg_attr(not(target_os = "windows"), allow(dead_code, unused_imports))]
 //! # Self-Healing Watchdog — Agent Crash Recovery
 //!
 //! Windows equivalent of emp3r0r's fork-based self-healing stager.

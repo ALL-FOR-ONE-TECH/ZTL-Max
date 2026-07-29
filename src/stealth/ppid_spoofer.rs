@@ -1,4 +1,4 @@
-﻿#![cfg(target_os = "windows")]
+#![cfg(target_os = "windows")]
 //! PPID Spoofing Module
 //! 
 //! This module allows spawning processes with a fake Parent Process ID (PPID).
@@ -230,7 +230,10 @@ impl PpidSpoofer {
 
             let mut process_info: PROCESS_INFORMATION = zeroed();
             
-            let command_cstr = CString::new(command).unwrap();
+            let command_cstr = match CString::new(command) {
+                Ok(s) => s,
+                Err(_) => return SpoofResult::Failed("Command contains null byte".to_string()),
+            };
             let mut command_bytes = command_cstr.into_bytes_with_nul();
 
             // EXTENDED_STARTUPINFO_PRESENT = 0x00080000

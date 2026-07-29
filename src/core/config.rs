@@ -1,4 +1,8 @@
-#![allow(dead_code, unused_imports, unused_variables, unused_comparisons)]
+// Lint policy for this module:
+// - `dead_code` / `unused_imports`: the include!(secrets_gen.rs) macro generates
+//   platform-specific consts that may appear unused on cross-compilation targets.
+// - `unused_variables` and `unused_comparisons` are NOT suppressed — those are real bugs.
+#![cfg_attr(not(target_os = "windows"), allow(dead_code, unused_imports))]
 //! # Configuration — Compile-Time Encrypted Secret Vault
 //!
 //! Secrets (bot tokens, chat IDs, auth keys) are encrypted at compile time

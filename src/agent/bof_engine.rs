@@ -50,7 +50,9 @@
 
 #![allow(non_snake_case)]
 #![allow(non_camel_case_types)]
-#![allow(dead_code)]
+// BOF engine is a Windows-only COFF loader.
+// Items appear unused on Linux/macOS cross-compilation — that is expected.
+#![cfg_attr(not(target_os = "windows"), allow(dead_code))]
 
 use log::{info, warn, error, debug};
 use serde::{Serialize, Deserialize};

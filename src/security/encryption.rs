@@ -37,6 +37,14 @@
 //! 
 //! Think of this module as your personal NSA-level security team, but one that actually
 //! works for YOU and protects YOUR privacy!
+// ── Lint policy ───────────────────────────────────────────────────────────────
+// This module is a multi-algorithm cryptographic library exposing every cipher
+// variant as public API. Functions that aren't called by the internal codebase
+// today may be used by Face 1 / Face 3 features in future builds, or by the
+// licensing system. Suppress dead_code at the module level rather than 38×
+// per-item annotations to keep the code readable.
+#![allow(dead_code)]
+
 use aes_gcm::{aead::{Aead, KeyInit, AeadCore}, Aes256Gcm};
 use aes_gcm::aead::generic_array::GenericArray;
 use base64::{engine::general_purpose::STANDARD, Engine as _};
@@ -701,18 +709,18 @@ pub fn derive_key_enhanced(password: &str, salt: Option<&[u8]>, purpose: &[u8]) 
         None => SaltString::generate(&mut OsRng),
     };
 
-    // Using stronger parameters for Argon2id
+    // Parameters adapt to device capability — see argon2_params_for_mode()
     let argon2 = argon2::Argon2::new(
         argon2::Algorithm::Argon2id,
         argon2::Version::V0x13,
-        argon2::Params::new(65536, 8, 4, Some(64)).unwrap() // Increased memory and parallelism
+        argon2_params_for_mode()
     );
     
-    let mut output_key = vec![0u8; 64]; // Increased key size
+    let mut output_key = vec![0u8; 64];
     
     argon2.hash_password_into(
         password.as_bytes(),
-        salt.as_ref().as_bytes(), // Fixed: Using as_ref().as_bytes()
+        salt.as_ref().as_bytes(),
         &mut output_key
     ).map_err(|e| EncryptionError::KeyDerivationError(e.to_string()))?;
     

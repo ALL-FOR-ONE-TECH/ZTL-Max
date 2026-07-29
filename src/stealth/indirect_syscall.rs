@@ -86,7 +86,8 @@ impl IndirectSyscallManager {
 
         unsafe {
             // Get ntdll base address
-            let ntdll = CString::new(obfstr::obfstr!("ntdll.dll").to_string()).unwrap();
+            let ntdll = CString::new(obfstr::obfstr!("ntdll.dll").to_string())
+                .map_err(|e| format!("CString alloc: {}", e))?;
             let handle = GetModuleHandleA(ntdll.as_ptr());
             
             if handle.is_null() {
@@ -149,14 +150,16 @@ impl IndirectSyscallManager {
     #[cfg(target_os = "windows")]
     pub fn resolve_ssn(&self, function_name: &str) -> Result<SyscallInfo, String> {
         unsafe {
-            let ntdll = CString::new(obfstr::obfstr!("ntdll.dll").to_string()).unwrap();
+            let ntdll = CString::new(obfstr::obfstr!("ntdll.dll").to_string())
+                .map_err(|e| format!("CString alloc: {}", e))?;
             let handle = GetModuleHandleA(ntdll.as_ptr());
             
             if handle.is_null() {
                 return Err("ntdll not found".to_string());
             }
 
-            let func_cstr = CString::new(function_name).unwrap();
+            let func_cstr = CString::new(function_name)
+                .map_err(|e| format!("CString alloc for {}: {}", function_name, e))?;
             let func_addr = GetProcAddress(handle, func_cstr.as_ptr());
             
             if func_addr.is_null() {

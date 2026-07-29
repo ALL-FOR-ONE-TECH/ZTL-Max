@@ -110,12 +110,9 @@ ml-dsa = { version = "0.1", features = ["getrandom", "rand_core"] }
 # Constant-time operations
 subtle = "2.5"
 # Networking and tunneling
-# TODO SECURITY (Fix 1.9): Before deployment, pin to a specific commit:
-#   1. Run: git ls-remote https://github.com/ngrok/ngrok-rust.git HEAD
-#   2. Copy the commit SHA from the output
-#   3. Replace `branch = "main"` below with `rev = "<that SHA>"`
-# Currently using branch = "main" because no network is available to fetch the SHA.
-ngrok = { git = "https://github.com/ngrok/ngrok-rust.git", branch = "main" }
+# Pinned to specific commit SHA (2026-07-29) — prevents supply chain attacks.
+# To update: git ls-remote https://github.com/ngrok/ngrok-rust.git HEAD
+ngrok = { git = "https://github.com/ngrok/ngrok-rust.git", rev = "3d5131559948ba9932dd0a450474fd1d19d206eb" }
 sysinfo = "0.29.4"
 # Logging and tracing
 tracing = "0.1"

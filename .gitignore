@@ -1,9 +1,23 @@
-﻿# Rust / Cargo
+# ═══════════════════════════════════════════════════════════════════
+# ZTL-Max .gitignore — SECURITY CRITICAL
+# ═══════════════════════════════════════════════════════════════════
+
+# ── Secrets (NEVER COMMIT) ────────────────────────────────────────
+secrets.conf
+secrets.*.conf
+*.secret
+*.key
+*.crt
+*.pem
+*.pfx
+*.p12
+
+# ── Rust / Cargo ──────────────────────────────────────────────────
 /target/
 **/*.rs.bk
 Cargo.lock
 
-# Build artifacts
+# ── Build artifacts ───────────────────────────────────────────────
 *.exe
 *.dll
 *.so
@@ -11,7 +25,13 @@ Cargo.lock
 *.pdb
 *.d
 
-# IDE / Editor
+# ── Build logs (contain internal paths and error details) ─────────
+*.log
+build_new.log
+full_err.txt
+check_output.txt
+
+# ── IDE / Editor ──────────────────────────────────────────────────
 .idea/
 .vscode/
 *.swp
@@ -19,142 +39,60 @@ Cargo.lock
 *~
 .DS_Store
 
-# Environment
+# ── Environment ───────────────────────────────────────────────────
 .env
 .env.local
 .env.*.local
-*.log
 
-# Debug
+# ── Debug ─────────────────────────────────────────────────────────
 *.dSYM/
 debug/
 
-# Compiled binaries (stealth)
+# ── Compiled binaries (stealth) ───────────────────────────────────
 ztl
 ztl.exe
-# Compiled binaries only (not the crates/ztl-ai submodule directory)
-!crates/
 ztl-*.exe
 ztl-linux-*
 ztl-macos-*
 ztl-windows-*
 
-# Temporary files
+# ── Temporary files ───────────────────────────────────────────────
 *.tmp
 *.temp
 *.bak
 
-# OS specific
+# ── OS specific ───────────────────────────────────────────────────
 Thumbs.db
 .Spotlight-V100
 .Trashes
 ehthumbs.db
 
-# Documentation build
+# ── Documentation build ──────────────────────────────────────────
 /doc/
 
-# Coverage
+# ── Coverage ──────────────────────────────────────────────────────
 *.gcno
 *.gcda
 tarpaulin-report.html
 coverage/
 
-# Profiling
+# ── Profiling ─────────────────────────────────────────────────────
 *.profraw
 *.profdata
 
-# Agent/AI artifacts (optional - remove if you want to track)
+# ── Agent/AI artifacts ────────────────────────────────────────────
 .gemini/
 
-# Private keys and certificates -- NEVER COMMIT
-*.key
-*.crt
-*.pem
-*.pfx
-*.p12
-
-# Internal development skill docs
-# Rust / Cargo
-/target/
-**/*.rs.bk
-Cargo.lock
-
-# Build artifacts
-*.exe
-*.dll
-*.so
-*.dylib
-*.pdb
-*.d
-
-# IDE / Editor
-.idea/
-.vscode/
-*.swp
-*.swo
-*~
-.DS_Store
-
-# Environment
-.env
-.env.local
-.env.*.local
-*.log
-
-# Debug
-*.dSYM/
-debug/
-
-# Compiled binaries (stealth)
-ztl
-ztl.exe
-ztl-*.exe
-ztl-*-linux-*
-ztl-*-macos-*
-ztl-*-windows-*
-!crates/
-
-# Temporary files
-*.tmp
-*.temp
-*.bak
-
-# OS specific
-Thumbs.db
-.Spotlight-V100
-.Trashes
-ehthumbs.db
-
-# Documentation build
-/doc/
-
-# Coverage
-*.gcno
-*.gcda
-tarpaulin-report.html
-coverage/
-
-# Profiling
-*.profraw
-*.profdata
-
-# Agent/AI artifacts (optional - remove if you want to track)
-.gemini/
-
-# Private keys and certificates -- NEVER COMMIT
-*.key
-*.crt
-*.pem
-*.pfx
-*.p12
-
-# Internal development skill docs
+# ── Internal development docs ─────────────────────────────────────
 .skill/
-
-# Security audit reports (sensitive)
 SECURITY_AUDIT_REPORT.md
 ADVANCED_RND_RESEARCH.md
 implementation_plan.md
-# ztl-ai is a git submodule — ignore its build output, NOT the dir itself
+
+# ── Chat files ────────────────────────────────────────────────────
+*.chat
+
+# ── ztl-ai submodule — ignore build output, NOT the source ───────
+!crates/
 !crates/ztl-ai/
 crates/ztl-ai/target/
