@@ -48,7 +48,7 @@ mod inner {
             let mut si = System::new_with_specifics(
                 RefreshKind::new()
                     .with_memory()
-                    .with_processes()
+                    .with_processes(sysinfo::ProcessRefreshKind::everything())
             );
             si.refresh_memory();
             si.refresh_processes();

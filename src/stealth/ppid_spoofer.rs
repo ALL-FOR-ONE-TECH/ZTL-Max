@@ -232,7 +232,7 @@ impl PpidSpoofer {
             
             let command_cstr = match CString::new(command) {
                 Ok(s) => s,
-                Err(_) => return SpoofResult::Failed("Command contains null byte".to_string()),
+                Err(_) => return SpoofResult::CreateProcessFailed("Command contains null byte".to_string()),
             };
             let mut command_bytes = command_cstr.into_bytes_with_nul();
 

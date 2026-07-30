@@ -713,7 +713,7 @@ pub fn derive_key_enhanced(password: &str, salt: Option<&[u8]>, purpose: &[u8]) 
     let argon2 = argon2::Argon2::new(
         argon2::Algorithm::Argon2id,
         argon2::Version::V0x13,
-        argon2_params_for_mode()
+        argon2::Params::new(32768, 4, 4, None).expect("valid argon2 params")
     );
     
     let mut output_key = vec![0u8; 64];

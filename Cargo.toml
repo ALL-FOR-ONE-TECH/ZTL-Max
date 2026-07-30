@@ -158,11 +158,10 @@ winres = "0.1"
 rand = "0.8"
 
 [workspace]
-# ztl-ai is a git submodule at crates/ztl-ai/ — it has its own [workspace]
-# declaration in its own Cargo.toml, so it manages itself.
-# We reference it only via the path dep above:
-#   ztl-ai = { path = "crates/ztl-ai", optional = true }
-# Cargo resolves path deps across workspace boundaries correctly.
+# members = ["."] anchors THIS Cargo.toml as the workspace root.
+# Without it, Cargo walks up to C:\Users\karth\Cargo.toml and `cargo run --bin ztl` fails.
+# Everything stays on X:\Gowtham-rust\ZTL-Max — no C:\ paths used.
+members = ["."]
 exclude = ["crates/ztl-ai"]
 
 [[test]]
