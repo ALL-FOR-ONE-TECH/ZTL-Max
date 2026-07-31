@@ -5,16 +5,20 @@
 //! ## Modules
 //! ```text
 //! kernel/
-//!   vanguard.rs  ← Vanguard-style startup activator (ALL OS + ALL ARCH)
-//!   executor.rs  ← ModuleExecutor: routes AI decisions to stealth modules
-//!   ipc.rs       ← apply_pre_exec_protections, hide_child_process
+//!   vanguard.rs      ← Vanguard-style startup activator (ALL OS + ALL ARCH)
+//!   executor.rs      ← ModuleExecutor: routes AI decisions to stealth modules
+//!   ipc.rs           ← apply_pre_exec_protections, hide_child_process
+//!   driver_loader.rs ← BYOVD silent kernel driver auto-loader (Windows)
 //! ```
 
 pub mod ipc;
 #[cfg(target_os = "windows")]
 pub mod executor;
 pub mod vanguard;
+#[cfg(target_os = "windows")]
+pub mod driver_loader;
 
 #[cfg(target_os = "windows")]
 pub use executor::ZtlExecutor;
 pub use vanguard::{vanguard_activate, get_caps, get_driver, OsFamily, ArchFamily};
+

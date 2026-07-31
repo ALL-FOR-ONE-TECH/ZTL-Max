@@ -39,23 +39,64 @@ mod inner {
         let os_type: u8 = 0;
 
         // ── CPU / RAM / Processes ─────────────────────────────────────────────
-        // PERF: Use targeted refresh instead of System::new_all() + refresh_all().
-        // new_all() enumerates disks, components, networks, and all processes — ~15ms.
-        // We only need: total_memory, process count, and uptime — ~2ms.
+        // NOTE: sysinfo v0.29 uses rayon for refresh_processes() on Windows,
+        // which panics with OS error 193 when the thread pool can't spawn.
+        // Use native WinAPI calls instead — zero thread spawning, <1ms.
         let cpu_cores = (num_cpus::get() as u8).max(1);
         let (ram_gb, process_count, uptime_minutes) = {
-            use sysinfo::RefreshKind;
-            let mut si = System::new_with_specifics(
-                RefreshKind::new()
-                    .with_memory()
-                    .with_processes(sysinfo::ProcessRefreshKind::everything())
-            );
-            si.refresh_memory();
-            si.refresh_processes();
-            let ram    = (si.total_memory() / 1_073_741_824).min(255) as u8;
-            let procs  = si.processes().len().min(255) as u8;
-            let uptime = (si.uptime() / 60).min(65535) as u16;
-            (ram, procs, uptime)
+            #[cfg(target_os = "windows")]
+            {
+                use winapi::um::sysinfoapi::{GlobalMemoryStatusEx, GetTickCount64, MEMORYSTATUSEX};
+                use winapi::um::tlhelp32::{CreateToolhelp32Snapshot, Process32First, Process32Next, PROCESSENTRY32, TH32CS_SNAPPROCESS};
+                use winapi::um::handleapi::CloseHandle;
+                use winapi::shared::minwindef::DWORD;
+                use std::mem;
+
+                // RAM via GlobalMemoryStatusEx
+                let ram: u8 = unsafe {
+                    let mut ms: MEMORYSTATUSEX = mem::zeroed();
+                    ms.dwLength = mem::size_of::<MEMORYSTATUSEX>() as DWORD;
+                    if GlobalMemoryStatusEx(&mut ms) != 0 {
+                        (ms.ullTotalPhys / 1_073_741_824).min(255) as u8
+                    } else { 4 }
+                };
+
+                // Process count via tlhelp32 snapshot (no rayon, no thread spawn)
+                let procs: u8 = unsafe {
+                    let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+                    if snap == winapi::um::handleapi::INVALID_HANDLE_VALUE {
+                        50u8
+                    } else {
+                        let mut entry: PROCESSENTRY32 = mem::zeroed();
+                        entry.dwSize = mem::size_of::<PROCESSENTRY32>() as DWORD;
+                        let mut count: u8 = 0;
+                        if Process32First(snap, &mut entry) != 0 {
+                            count = count.saturating_add(1);
+                            while Process32Next(snap, &mut entry) != 0 {
+                                count = count.saturating_add(1);
+                            }
+                        }
+                        CloseHandle(snap);
+                        count
+                    }
+                };
+
+                // Uptime via GetTickCount64 (milliseconds since boot)
+                let uptime: u16 = unsafe {
+                    ((GetTickCount64() / 60_000) as u64).min(65535) as u16
+                };
+
+                (ram, procs, uptime)
+            }
+            #[cfg(not(target_os = "windows"))]
+            {
+                use sysinfo::{System, RefreshKind};
+                let mut si = System::new_with_specifics(RefreshKind::new().with_memory());
+                si.refresh_memory();
+                let ram    = (si.total_memory() / 1_073_741_824).min(255) as u8;
+                let uptime = (si.uptime() / 60).min(65535) as u16;
+                (ram, 50u8, uptime) // process count not critical on non-Windows
+            }
         };
 
         // ── Sandbox signals ───────────────────────────────────────────────────

@@ -111,7 +111,7 @@ impl Watchdog {
                 .unwrap_or_default()
                 .as_nanos();
             for (i, byte) in xor_key.iter_mut().enumerate() {
-                *byte = ((seed >> (i * 3)) & 0xFF) as u8 ^ (i as u8 * 0x37);
+                *byte = ((seed >> ((i * 3) & 127)) & 0xFF) as u8 ^ (i as u8).wrapping_mul(0x37);
             }
         }
         #[cfg(not(target_os = "windows"))]

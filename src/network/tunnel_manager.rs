@@ -321,6 +321,8 @@ impl TunnelManager {
         Self {
             providers: vec![
                 Box::new(NgrokProvider::new()),
+                Box::new(super::doh_tunnel::DoHTunnelProvider::new()),
+                Box::new(super::domain_front::DomainFrontProvider::new()),
                 Box::new(CloudflaredProvider::new()),
                 Box::new(LocalTunnelProvider::new()),
                 Box::new(ServeoProvider::new()),
