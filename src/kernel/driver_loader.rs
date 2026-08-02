@@ -216,30 +216,50 @@ fn extract_driver_payload(driver: &ByovdDriver) -> Result<PathBuf, String> {
 
 /// Find the driver source file (embedded or from the build directory).
 fn find_driver_source(driver: &ByovdDriver) -> Result<PathBuf, String> {
-    // Check relative paths from the executable
     let exe = std::env::current_exe().unwrap_or_default();
     let exe_dir = exe.parent().unwrap_or(std::path::Path::new("."));
 
-    // Check common locations
-    let candidates = [
+    // Walk up from target\debug\ → target\ → project_root\
+    // so paths like project_root\src\privesc\driver\ resolve correctly
+    let project_root = exe_dir
+        .parent()                       // target\debug → target
+        .and_then(|p| p.parent())       // target → project_root
+        .unwrap_or(exe_dir);
+
+    // Driver name variants to search (lower-case service name + common aliases)
+    let svc_lower = driver.service_name.to_lowercase();
+
+    let candidates: &[PathBuf] = &[
+        // ── Next to the exe (release/CI deployment) ──────────────────────
         exe_dir.join("vulndriver.sys"),
         exe_dir.join("payload.bin"),
-        exe_dir.join(&format!("{}.sys", driver.service_name.to_lowercase())),
-        // Source tree path (development builds)
-        std::path::PathBuf::from("src/privesc/driver/vulndriver.sys"),
-        std::path::PathBuf::from("src/privesc/driver/payload.bin"),
+        exe_dir.join(format!("{}.sys", svc_lower)),
+
+        // ── Project source tree (development builds) ──────────────────────
+        project_root.join("src").join("privesc").join("driver").join("vulndriver.sys"),
+        project_root.join("src").join("privesc").join("driver").join("payload.bin"),
+        project_root.join("src").join("privesc").join("driver").join(format!("{}.sys", svc_lower)),
+
+        // ── Compile-time manifest dir (always correct for cargo builds) ───
+        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("src").join("privesc").join("driver").join("vulndriver.sys"),
+        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("src").join("privesc").join("driver").join("payload.bin"),
     ];
 
-    for path in &candidates {
+    for path in candidates {
         if path.exists() {
             debug!("[byovd] Found driver at {}", path.display());
             return Ok(path.clone());
         }
     }
 
-    Err(format!("Driver payload not found for {} — searched {:?}", driver.name,
-        candidates.iter().map(|p| p.display().to_string()).collect::<Vec<_>>()))
+    Err(format!(
+        "Driver payload not found for {} — copy vulndriver.sys next to ztl.exe or build from source tree",
+        driver.name
+    ))
 }
+
 
 /// Create a kernel-type Windows service for the driver.
 fn create_driver_service(service_name: &str, driver_path: &PathBuf) -> Result<(), String> {

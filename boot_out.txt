@@ -1,0 +1,83 @@
+
+[1m[36m  ZTL VANGUARD BOOT SEQUENCE[0m
+[2m  windows x86_64 | debug build | 2026-08-03 00:32:18[0m
+[2m  ─────────────────────────────────────────────[0m
+
+[1m[97m  KERNEL[0m
+[2026-08-02T19:02:18Z INFO  ztl::kernel::vanguard] [vanguard] ══════════════════════════════════════════
+[2026-08-02T19:02:18Z INFO  ztl::kernel::vanguard] [vanguard]  ZTL Kernel Activation — Windows/X86_64
+[2026-08-02T19:02:18Z INFO  ztl::kernel::vanguard] [vanguard] ══════════════════════════════════════════
+[2026-08-02T19:02:18Z DEBUG ztl::kernel::driver_loader] [byovd] Warsaw_PM (GbpSv.sys) already loaded
+[2026-08-02T19:02:18Z INFO  ztl::kernel::vanguard] [vanguard] ✓ BYOVD driver already loaded — kill-AV ready
+[2026-08-02T19:02:18Z WARN  ztl::stealth::edr_checker] [EDR] Detected process: MpDefenderCoreService.exe (signature: defender)
+[2026-08-02T19:02:18Z WARN  ztl::stealth::edr_checker] [EDR] Detected process: MsMpEng.exe (signature: msmpeng)
+[2026-08-02T19:02:18Z WARN  ztl::stealth::edr_checker] [EDR] Detected process: SecurityHealthService.exe (signature: securityhealthservice)
+[2026-08-02T19:02:19Z WARN  ztl::stealth::edr_checker] [EDR] Detected service: Norton Antivirus (signature: antivirus)
+[2026-08-02T19:02:19Z WARN  ztl::stealth::edr_checker] [EDR] Detected service: SecurityHealthService (signature: securityhealthservice)
+[2026-08-02T19:02:19Z WARN  ztl::stealth::edr_checker] [EDR] Detected service: webthreatdefsvc (signature: threat)
+[2026-08-02T19:02:19Z WARN  ztl::stealth::edr_checker] [EDR] Detected service: webthreatdefusersvc_70112a3 (signature: threat)
+[2026-08-02T19:02:19Z WARN  ztl::stealth::edr_checker] [EDR] Detected directory: Windows Defender in C:\Program Files
+[2026-08-02T19:02:19Z INFO  ztl::kernel::vanguard] [vanguard] EDR: Windows Defender / MDATP
+[2026-08-02T19:02:19Z WARN  ztl::kernel::vanguard] [vanguard] Kernel driver not loaded — userland-only
+[2026-08-02T19:02:19Z INFO  ztl::kernel::vanguard] [vanguard] To enable kernel mode on Windows:
+[2026-08-02T19:02:19Z INFO  ztl::kernel::vanguard] [vanguard]   1. Sign ZtlDriver.sys (EV cert or test-sign + bcdedit)
+[2026-08-02T19:02:19Z INFO  ztl::kernel::vanguard] [vanguard]   2. sc create ZtlDriver type=kernel start=demand binPath=<path>
+[2026-08-02T19:02:19Z INFO  ztl::kernel::vanguard] [vanguard]   3. sc start ZtlDriver
+[2026-08-02T19:02:19Z INFO  ztl::kernel::vanguard] [vanguard] ✓ x86_64 Halo's Gate ready (indirect syscalls)
+[2026-08-02T19:02:19Z INFO  ztl::kernel::vanguard] [vanguard] ✓ AMSI: userland bypass initialized
+[2026-08-02T19:02:19Z INFO  ztl::kernel::vanguard] [vanguard] Sentinel started — re-checking every 60s
+[2026-08-02T19:02:19Z INFO  ztl::kernel::vanguard] [vanguard] ✓ Userland-only mode active
+[2026-08-02T19:02:19Z DEBUG ztl::kernel::driver_loader] [byovd] Warsaw_PM (GbpSv.sys) already loaded
+  [32m[  OK  ][0m [97mBYOVD Driver[0m [2m kill-AV driver loaded (Warsaw_PM/RTCore64/DBUtil)[0m
+  [33m[ WARN ][0m [97mPrivilege[0m [2m ring-3 (user) — ZtlDriver not loaded (no signed .sys)[0m
+[1m[97m  STEALTH[0m
+  [32m[  OK  ][0m [97mBehavioral Camouflage[0m [2m legitimate startup simulation active[0m
+[2026-08-02T19:02:28Z WARN  ztl::stealth::edr_checker] [EDR] Detected process: MpDefenderCoreService.exe (signature: defender)
+[2026-08-02T19:02:28Z WARN  ztl::stealth::edr_checker] [EDR] Detected process: MsMpEng.exe (signature: msmpeng)
+[2026-08-02T19:02:28Z WARN  ztl::stealth::edr_checker] [EDR] Detected process: SecurityHealthService.exe (signature: securityhealthservice)
+[2026-08-02T19:02:29Z WARN  ztl::stealth::edr_checker] [EDR] Detected service: Norton Antivirus (signature: antivirus)
+[2026-08-02T19:02:29Z WARN  ztl::stealth::edr_checker] [EDR] Detected service: SecurityHealthService (signature: securityhealthservice)
+[2026-08-02T19:02:29Z WARN  ztl::stealth::edr_checker] [EDR] Detected service: webthreatdefsvc (signature: threat)
+[2026-08-02T19:02:29Z WARN  ztl::stealth::edr_checker] [EDR] Detected service: webthreatdefusersvc_70112a3 (signature: threat)
+[2026-08-02T19:02:29Z WARN  ztl::stealth::edr_checker] [EDR] Detected directory: Windows Defender in C:\Program Files
+  [32m[  OK  ][0m [97mEvasion Controller[0m [2m global evasion initialized[0m
+[1m[97m  AI ENGINE[0m
+[2026-08-02T19:02:37Z WARN  ztl::stealth::edr_checker] [EDR] Detected process: MpDefenderCoreService.exe (signature: defender)
+[2026-08-02T19:02:37Z WARN  ztl::stealth::edr_checker] [EDR] Detected process: MsMpEng.exe (signature: msmpeng)
+[2026-08-02T19:02:37Z WARN  ztl::stealth::edr_checker] [EDR] Detected process: SecurityHealthService.exe (signature: securityhealthservice)
+[2026-08-02T19:02:37Z WARN  ztl::stealth::edr_checker] [EDR] Detected service: Norton Antivirus (signature: antivirus)
+[2026-08-02T19:02:37Z WARN  ztl::stealth::edr_checker] [EDR] Detected service: SecurityHealthService (signature: securityhealthservice)
+[2026-08-02T19:02:37Z WARN  ztl::stealth::edr_checker] [EDR] Detected service: webthreatdefsvc (signature: threat)
+[2026-08-02T19:02:37Z WARN  ztl::stealth::edr_checker] [EDR] Detected service: webthreatdefusersvc_70112a3 (signature: threat)
+[2026-08-02T19:02:37Z WARN  ztl::stealth::edr_checker] [EDR] Detected directory: Windows Defender in C:\Program Files
+  [32m[  OK  ][0m [97mGBDT Model[0m [2m loaded (25 heads)[0m
+  [32m[  OK  ][0m [97mAI Decision[0m [2m ProceedNormal — evasion=interpreter_bash c2=teams_mimic sleep=30000ms[0m
+  [32m[  OK  ][0m [97mStaged Stealth[0m [2m background sequence started (phases 1-6, ~12 min)[0m
+[1m[97m  NETWORK[0m
+  [32m[  OK  ][0m [97mPort Allocation[0m [2m port 8082 allocated[0m
+[1m[97m  SYSTEM[0m
+  [36m[ WAIT ][0m [97mFirst-Run Pairing[0m [2m QR at http://127.0.0.1:8082/setup — scan with ZTL Commander[0m
+
+  [32m[  OK  ][0m [97mResource Guardian[0m [2m NORMAL mode[0m
+  [90m[ SKIP ][0m [97mBackup Scheduler[0m [2m disabled (set ZTL_BACKUP_PEER)[0m
+  [90m[ SKIP ][0m [97mDead Man's Switch[0m [2m disabled (set ZTL_DEADMAN_PEER)[0m
+  [32m[  OK  ][0m [97mHTTP Server[0m [2m binding on 0.0.0.0:8082[0m
+[2026-08-02T19:02:38Z WARN  ztl::network::tunnel_manager]  ngrok failed: Ngrok authtoken not set (set NGROK_AUTHTOKEN env var)
+[2026-08-02T19:02:39Z WARN  ztl::network::tunnel_manager]  doh-tunnel failed: DoH channel ready (resolver: Cloudflare DoH) but no C2 domain configured. Set ZTL_DOH_DOMAIN to enable.
+[2026-08-02T19:02:39Z WARN  ztl::network::tunnel_manager]  domain-front failed: Domain fronting not configured (set ZTL_FRONT_HOST)
+[2026-08-02T19:02:39Z WARN  ztl::network::tunnel_manager]  cloudflared failed: program not found
+[2026-08-02T19:02:39Z WARN  ztl::network::tunnel_manager]  localtunnel failed: program not found
+[2026-08-02T19:02:41Z WARN  ztl::network::tunnel_manager]  serveo failed: Failed to extract serveo URL (timeout or no URL in output)
+[2026-08-02T19:02:41Z ERROR ztl::network::tunnel_manager] All tunnel providers failed
+  [33m[ WARN ][0m [97mTunnel[0m [2m all providers failed — local port only[0m
+  [32m[  OK  ][0m [97mSelf-Destruct Timer[0m [2m 5h remaining[0m
+
+
+[2m  ─────────────────────────────────────────────[0m
+[1m[33m  STATUS:[0m [32m10/14 active[0m | [33m2 warnings[0m | [31m0 failures[0m | [90m2 skipped[0m
+
+[2026-08-02T19:02:44Z WARN  ztl::network::tunnel_manager]  ngrok failed: Ngrok authtoken not set (set NGROK_AUTHTOKEN env var)
+[2026-08-02T19:02:44Z WARN  ztl::network::tunnel_manager]  doh-tunnel failed: DoH channel ready (resolver: Cloudflare DoH) but no C2 domain configured. Set ZTL_DOH_DOMAIN to enable.
+[2026-08-02T19:02:44Z WARN  ztl::network::tunnel_manager]  domain-front failed: Domain fronting not configured (set ZTL_FRONT_HOST)
+[2026-08-02T19:02:44Z WARN  ztl::network::tunnel_manager]  cloudflared failed: program not found
+[2026-08-02T19:02:44Z WARN  ztl::network::tunnel_manager]  localtunnel failed: program not found
