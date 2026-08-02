@@ -22,6 +22,10 @@ pub mod driver_loader;
 pub mod privesc;
 #[cfg(target_os = "windows")]
 pub mod nt_loader;
+#[cfg(target_os = "windows")]
+pub mod dse_bypass;
+#[cfg(target_os = "windows")]
+pub mod embedded_drivers;
 
 #[cfg(target_os = "windows")]
 pub use executor::ZtlExecutor;
