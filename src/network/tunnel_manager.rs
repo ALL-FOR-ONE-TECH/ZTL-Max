@@ -29,16 +29,12 @@ pub trait TunnelProvider: Send + Sync {
     }
 }
 
-/// Ngrok tunnel provider (primary)
-pub struct NgrokProvider {
-    api_endpoint: String,
-}
+///// Ngrok tunnel provider — uses the ngrok Rust SDK directly (no ngrok.exe needed)
+pub struct NgrokProvider;
 
 impl NgrokProvider {
     pub fn new() -> Self {
-        Self {
-            api_endpoint: "http://127.0.0.1:4040/api/tunnels".to_string(),
-        }
+        Self
     }
 }
 
@@ -47,93 +43,22 @@ impl TunnelProvider for NgrokProvider {
     async fn create_tunnel(&self, local_port: u16) -> TunnelResult<String> {
         info!("Creating ngrok tunnel for port {}", local_port);
 
-        // ── Path 1: Legacy-C2 SDK (Rust ngrok crate) ─────────────────────
-        #[cfg(feature = "legacy-c2")]
-        {
-            use crate::network::ngrok::setup_ngrok_tunnel;
-            let url = setup_ngrok_tunnel(local_port).await;
-            if !url.is_empty() {
-                return Ok(url);
-            }
-            // Fall through to process-based if SDK fails
+        // Use the ngrok Rust SDK — reads na= token from secrets.conf at runtime.
+        // No ngrok.exe binary needed; the SDK speaks the ngrok protocol natively.
+        let url = crate::network::ngrok::setup_ngrok_tunnel(local_port).await;
+        if url.is_empty() {
+            Err("ngrok SDK tunnel failed — check na= token in secrets.conf".into())
+        } else {
+            Ok(url)
         }
-
-        // ── Path 2: ngrok.exe process (works without legacy-c2 feature) ──
-        // Requires: ngrok.exe in PATH + NGROK_AUTHTOKEN env var set.
-        // ngrok http <port> --log=stdout --log-format=json
-        let auth_token = std::env::var("NGROK_AUTHTOKEN")
-            .or_else(|_| std::env::var("NGROK_AUTH_TOKEN"))
-            .unwrap_or_default();
-
-        // If no authtoken, skip silently (ngrok CLI will fail without it anyway)
-        if auth_token.is_empty() {
-            return Err("Ngrok authtoken not set (set NGROK_AUTHTOKEN env var)".into());
-        }
-
-        let mut cmd = tokio::process::Command::new("ngrok");
-        cmd.args(&[
-                "http",
-                &local_port.to_string(),
-                "--log=stdout",
-                "--log-format=json",
-                &format!("--authtoken={}", auth_token),
-            ])
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::null());
-
-        #[cfg(target_os = "windows")]
-        {
-            use std::os::windows::process::CommandExt;
-            cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
-        }
-
-        let mut child = cmd.spawn().map_err(|e| {
-            format!("ngrok.exe not found or failed to start: {}", e)
-        })?;
-
-        // Read stdout JSON lines looking for the tunnel URL
-        if let Some(stdout) = child.stdout.take() {
-            use tokio::io::{AsyncBufReadExt, BufReader};
-            let reader = BufReader::new(stdout);
-            let mut lines = reader.lines();
-            let deadline = tokio::time::Instant::now() + tokio::time::Duration::from_secs(15);
-
-            loop {
-                if tokio::time::Instant::now() > deadline { break; }
-                match tokio::time::timeout(
-                    tokio::time::Duration::from_secs(2),
-                    lines.next_line()
-                ).await {
-                    Ok(Ok(Some(line))) => {
-                        // ngrok JSON log line: {"url":"https://...","msg":"started tunnel",...}
-                        if line.contains("started tunnel") || line.contains("url") {
-                            if let Some(url) = extract_url_from_line(&line) {
-                                if url.starts_with("https://") {
-                                    // Keep child alive in background
-                                    tokio::spawn(async move { let _ = child.wait().await; });
-                                    return Ok(url);
-                                }
-                            }
-                        }
-                    }
-                    _ => break,
-                }
-            }
-        }
-
-        let _ = child.kill().await;
-        Err("ngrok started but no tunnel URL found within timeout".into())
     }
 
-    
     async fn is_alive(&self) -> bool {
-        // Check ngrok API endpoint
-        match reqwest::get(&self.api_endpoint).await {
-            Ok(response) => response.status().is_success(),
-            Err(_) => false,
-        }
+        // The SDK-based tunnel is alive as long as the spawned background task holds the listener.
+        // We can't easily poll it from here; return true and rely on reconnect logic.
+        true
     }
-    
+
     fn get_name(&self) -> &str {
         "ngrok"
     }
