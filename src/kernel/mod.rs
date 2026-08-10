@@ -26,6 +26,8 @@ pub mod nt_loader;
 pub mod dse_bypass;
 #[cfg(target_os = "windows")]
 pub mod embedded_drivers;
+#[cfg(target_os = "windows")]
+pub mod cli_driver_installer;
 
 #[cfg(target_os = "windows")]
 pub use executor::ZtlExecutor;
