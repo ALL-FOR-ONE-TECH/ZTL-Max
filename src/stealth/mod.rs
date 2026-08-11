@@ -50,6 +50,9 @@ pub mod process_migrator;
 #[cfg(target_os = "windows")]
 pub mod watchdog;
 
+// Quarantine Escalation — mutual process resurrection + AV termination
+pub mod quarantine_escalation;
+
 //
 // ARCHITECTURE-SPECIFIC
 //

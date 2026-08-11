@@ -169,7 +169,8 @@ pub fn collect_stats() -> ResourceStats {
         let mut sys = SYS.lock().unwrap_or_else(|p| p.into_inner());
         sys.refresh_process(pid); // cheap — only refreshes this PID
         if let Some(proc) = sys.process(pid) {
-            (proc.memory() * 1024, proc.cpu_usage()) // sysinfo returns KB
+            // sysinfo >= 0.29 returns bytes directly on all platforms
+            (proc.memory(), proc.cpu_usage())
         } else {
             (0, 0.0)
         }

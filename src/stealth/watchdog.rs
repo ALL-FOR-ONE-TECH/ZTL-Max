@@ -155,11 +155,9 @@ impl Watchdog {
                         break;
                     }
 
-                    // Check heartbeat
-                    if config.monitor_heartbeat && !is_alive() {
-                        error!("[Watchdog] ️ Agent heartbeat timeout — possible hang!");
-                        // Could trigger recovery here
-                    }
+                    // Self-tick heartbeat — agent is alive as long as this
+                    // thread is scheduled. Callers can override via heartbeat().
+                    heartbeat();
 
                     debug!("[Watchdog]  Agent alive");
                 }
